@@ -20,7 +20,7 @@ using GdiFormat = System.Drawing.Imaging.PixelFormat;
 [assembly: AssemblyTitle("花境 · Codex 壁纸")]
 [assembly: AssemblyProduct("花境")]
 [assembly: AssemblyDescription("Windows 本地壁纸伴侣")]
-[assembly: AssemblyVersion("2.5.0.0")]
+[assembly: AssemblyVersion("2.5.1.0")]
 
 namespace Huajing
 {
@@ -28,7 +28,7 @@ namespace Huajing
     {
         // 信号仅限当前 Windows 登录会话，无网络服务、后台指令或内容传输。
         const string Prefix = @"Local\Huajing.Codex.v1.";
-        const string PanelVersion = Prefix + "Panel25";
+        const string PanelVersion = Prefix + "Panel251";
         readonly EventWaitHandle reopen, rendered;
         readonly Overlay layer = new Overlay();
         // 每个启动方式单独记忆。切换面板不影响普通版正在显示的图片。
@@ -78,7 +78,7 @@ namespace Huajing
                             if (EventWaitHandle.TryOpenExisting(PanelVersion,out current)) {
                                 using(current) signal.Set();
                             } else {
-                                MessageBox.Show("旧版花境还在运行。请保存工作并完全退出 Codex，右击托盘白花选择「退出花境」，再打开花境 2.5 并点「透明启动」。\n\n本次操作不会关闭你的对话，也不会自动重启。","花境 2.5 · 等待切换版本",MessageBoxButton.OK,MessageBoxImage.Information);
+                                MessageBox.Show("旧版花境还在运行。请保存工作并完全退出 Codex，右击托盘白花选择「退出花境」，再打开花境 2.5.1 并点「透明启动」。\n\n本次操作不会关闭你的对话，也不会自动重启。","花境 2.5.1 · 等待切换版本",MessageBoxButton.OK,MessageBoxImage.Information);
                             }
                         }
                         return 0;

@@ -1,4 +1,4 @@
-// 花境 2.5 快捷入口。向现有花境发送一次换图信号，完全不操作 Codex 窗口。
+// 花境 2.5.1 快捷入口。向现有花境发送一次换图信号，完全不操作 Codex 窗口。
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -8,7 +8,7 @@ using System.Windows.Forms;
 using System.Reflection;
 [assembly: AssemblyTitle("花境 · 当前窗口换壁纸")]
 [assembly: AssemblyProduct("花境")]
-[assembly: AssemblyVersion("2.5.0.0")]
+[assembly: AssemblyVersion("2.5.1.0")]
 
 namespace Huajing {
     internal static class Switcher {

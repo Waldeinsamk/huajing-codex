@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html data-codex-window-type="electron" data-codex-os="win32" data-theme="light" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>花境 2.5 · 滚动与文字预览</title>
+<title>花境 2.5.1 · 滚动、文字与圆环预览</title>
 <!-- 这些固定样例用于检查 CSS 的命中与布局，不加载实际应用或任何会话。 -->
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;font:16px "Times New Roman",SimSun,serif}
@@ -54,6 +54,18 @@ pre{border-radius:14px;padding:22px;white-space:pre-wrap;font-size:16px;margin:1
 [data-composer-navigation-target] svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.65}
 .ComposerDropdownLabelValue-sample{color:#cfdeee}
 .ProseMirror .cumberbatch-content{opacity:var(--composer-editor-placeholder-opacity,.5)}
+/* 在亮暗壁纸上复现原生控件的 currentColor 与低透明度轨道，主题通过独立 CSS 着色。 */
+.app-shell-left-panel{display:flex;flex-direction:column}
+.icon-xs{display:inline-flex;width:16px;height:16px;align-items:center;justify-content:center;vertical-align:middle}
+.meter-label{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}
+.text-codex-description{color:#090d12}
+.quota-note{display:flex;align-items:center;gap:8px;margin-top:auto;font-size:14px;line-height:1.5}
+.size-7{display:inline-grid;place-items:center;width:28px;height:28px}
+.size-7>svg,.size-7>span{grid-area:1/1;overflow:visible}
+.size-7>svg{width:24px;height:24px}
+.plan-example{color:var(--color-usage-meter-fill,#000)}
+.symbol-example{color:var(--color-usage-meter-symbol,#000);font-size:15px;line-height:1}
+.low-example{color:var(--color-usage-meter-warning,#b00)}
 @media(max-width:940px){.app-shell-left-panel{width:140px}}
 @media(max-width:730px){.app-shell-left-panel,[data-app-shell-header-toolbar]>span{display:none}#contrast,form{width:92%}#options{gap:0}[data-app-shell-header-toolbar]{padding:0 5px}}
 @media(max-height:670px){[data-app-shell-main-pane]{gap:10px}#contrast h2{font-size:19px}#contrast p{margin-bottom:4px}[data-user-message-bubble]{margin-bottom:10px}.ProseMirror{height:34px}}
@@ -91,9 +103,26 @@ pre{border-radius:14px;padding:22px;white-space:pre-wrap;font-size:16px;margin:1
           <div data-app-action-sidebar-thread-row data-app-action-sidebar-thread-selected="true">冬夜观测笔记</div>
           <div data-app-action-sidebar-thread-row>绘图脚本</div>
         </section>
+        <!-- 只展示固定数值，路径长度以 100 归一化，真实百分比不会传入预览。 -->
+        <div class="quota-note" title="固定示例 · 每周限额剩余 80%">
+          <span data-transition-phase="steady" aria-hidden="true">
+            <span id="quota" class="relative inline-flex size-7" data-reduced-motion="false">
+              <svg data-no-autosize="true" aria-hidden="true" focusable="false" viewBox="2.5 2.5 27 27" fill="none" stroke-width="2">
+                <g class="segment-example plan-example">
+                  <path id="quotaTrack" d="M16 3.5 A12.5 12.5 0 1 1 16 28.5 A12.5 12.5 0 1 1 16 3.5" stroke="var(--color-usage-meter-track)" stroke-linecap="round"/>
+                  <g class="fill-example">
+                    <path id="quotaProgress" d="M16 3.5 A12.5 12.5 0 1 1 16 28.5 A12.5 12.5 0 1 1 16 3.5" stroke="currentColor" stroke-linecap="round" pathLength="100" stroke-dasharray="100" stroke-dashoffset="20"/>
+                  </g>
+                </g>
+              </svg>
+              <span class="symbol-example">✦</span>
+            </span>
+          </span>
+          <span>周限额<br>剩余 80%</span>
+        </div>
       </aside>
       <main data-app-shell-main-surface="default">
-        <header data-app-shell-header-toolbar><span>花境 2.5　·　固定样例</span>
+        <header data-app-shell-header-toolbar><span>花境 2.5.1　·　固定样例</span>
           <div id="options"><button id="long">长对话</button><button id="home" aria-current="true">首页</button><button id="reader">阅读</button><button id="editor">代码</button><button id="colors">文字与按钮</button></div>
           <div class="switches"><button id="theme">切换明暗</button></div>
         </header>
@@ -143,7 +172,20 @@ pre{border-radius:14px;padding:22px;white-space:pre-wrap;font-size:16px;margin:1
               </div>
               <div data-composer-surface-variant="default" data-composer-appearance="default">
                 <div data-composer-body><div class="ProseMirror" contenteditable="true" aria-label="本地试字区域"><span data-cumberbatch><span class="cumberbatch-content">输入你的问题</span></span></div></div>
-                <div data-composer-trailing-controls><span>＋　工作区</span><button type="button" aria-label="仅示例">↑</button></div>
+                <div data-composer-trailing-controls>
+                  <span>＋　工作区</span>
+                  <!-- 两个圆分别代表底环和进度弧，模拟宿主的透明度与数值表达方式。 -->
+                  <span class="meter-label" title="固定示例 · 上下文已用 48%">
+                    <span role="img" aria-label="上下文使用量 48%" class="icon-xs inline-flex items-center justify-center align-middle text-codex-description">
+                      <svg id="context" width="12" height="12" viewBox="0 0 12 12" class="shrink-0" aria-hidden="true">
+                        <circle id="contextTrack" cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="2" opacity="0.16"/>
+                        <circle id="contextProgress" cx="6" cy="6" r="5" fill="none" stroke="currentColor" stroke-width="2" opacity="1" pathLength="100" stroke-linecap="round" stroke-dasharray="100" stroke-dashoffset="52" transform="rotate(-90 6 6)"/>
+                      </svg>
+                    </span>
+                    上下文 48%
+                  </span>
+                  <button type="button" aria-label="仅示例">↑</button>
+                </div>
               </div>
             </div>
           </form>

@@ -54,7 +54,7 @@ namespace Huajing {
             Find<Button>("LayerHelp").Click+=delegate {
                 MessageBox.Show(host,
                     "点击壁纸库的图片即可在当前窗口换图。桌面的花境快捷键也只会换图。\n\n"+
-                    "极简壁纸只提供一张静态底图。亮度控制风景，阅读衬底控制正文背后的纯色透明度。首次升级需要在你方便时手动退出原窗口一次。\n\n"+
+                    "极简壁纸只提供一张静态底图。「选区」页用固定示例展示上下文和限额圆环。实际进度与提示由 Codex 提供，花境不读取用量。\n\n"+
                     "可选的单窗口分层启动仅在 Codex 完全退出时可用，使用独立桌面配置，首次可能需要登录。普通启动时仍支持原来的透明叠加。\n\n"+
                     "花境用新进程继承的本机匿名调试管道加载内嵌样式。这一接口权限较高，花境不开放调试端口，不截屏，不请求聊天内容或登录数据。\n\n"+
                     "右上角可移除或恢复当前模式的样式。「退出花境」会撤去效果，但保留维持通道的辅助进程，直到分层版 Codex 完全退出。请不要强制结束辅助进程，以免关联窗口跟着退出。",
@@ -184,6 +184,19 @@ namespace Huajing {
             });
             rest.Inlines.Add(new System.Windows.Documents.Run(box.Text.Substring(last)));
         }
+        // 两个圆环仅取色板。示例几何与真实窗口相互独立，不访问客户端的用量记录。
+        void ColorSampleMeters(bool dark) {
+            var palette=new LayerTheme.Controls(dark);
+            var track=Paint(palette.RingTrack);
+            var background=Paint(palette.RingBase);
+            foreach(string name in new[]{"ContextTrack","QuotaTrack"}) {
+                var shape=Find<System.Windows.Shapes.Ellipse>(name);
+                shape.Stroke=track;shape.Fill=background;
+            }
+            Find<System.Windows.Shapes.Path>("ContextArc").Stroke=Paint(palette.ContextArc);
+            Find<System.Windows.Shapes.Path>("QuotaArc").Stroke=Paint(palette.LimitArc);
+            Find<System.Windows.Shapes.Path>("QuotaSymbol").Fill=Paint(palette.Ink);
+        }
         // 本机可拖选的预览直接使用 CSS 生成器的配色，明暗切换不会清除当前选区。
         void ColorSample(bool dark,string baseColor,string edge) {
             var colors=new LayerTheme.Controls(dark);
@@ -217,6 +230,9 @@ namespace Huajing {
             var rail=Find<Border>("Rail");
             var composer=Find<Border>("Composer");
             var active=editingLayer && mode!=2;
+            // 让侧栏的固定占位行给额度图例留出空隙，普通模式继续沿用原来的三行布局。
+            Find<Border>("SampleLastRow").Visibility=active?Visibility.Collapsed:Visibility.Visible;
+            Find<StackPanel>("QuotaSample").Visibility=active?Visibility.Visible:Visibility.Collapsed;
             var backdrop=Find<Border>("SampleBackdrop");
             backdrop.Visibility=active&&sample!=0?Visibility.Visible:Visibility.Collapsed;
             samples.Visibility=active?Visibility.Visible:Visibility.Collapsed;
@@ -234,6 +250,7 @@ namespace Huajing {
             string edge=dark?"#58FFFFFF":"#55132F53";
             front.Source=null;
             TextElementColor(mock,Paint(ink));
+            ColorSampleMeters(dark);
             if(previewArt!=art || previewAnchor!=opt.Anchor) {
                 clearPreview=Image(art,1032,580,100,0,0,false,false,false,0,opt.Anchor,true);
                 previewAnchor=opt.Anchor;previewArt=art;

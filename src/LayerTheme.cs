@@ -8,6 +8,8 @@ namespace Huajing {
         // 实机样式和独立面板使用相同色板，预览不取样任何应用窗口。
         internal sealed class Controls {
             internal readonly string Ink,Soft,Control,Hover,Muted,Selection,Action,ActionHover,Reverse;
+            // 两种指示器用不同强调色，实色小圆底保证进度不会被任意明暗的壁纸冲淡。
+            internal readonly string RingBase,RingTrack,ContextArc,LimitArc,LimitLow,ReserveArc;
             internal Controls(bool dark) {
                 Ink=dark?"#f4f8ff":"#0c1928";
                 Soft=dark?"#d0dff0":"#304760";
@@ -18,6 +20,12 @@ namespace Huajing {
                 Action=dark?"#a1e7df":"#075b62";
                 ActionHover=dark?"#caf9ee":"#06454d";
                 Reverse=dark?"#071e30":"#ffffff";
+                RingBase=dark?"#071a2b":"#f6fbff";
+                RingTrack=dark?"#506b86":"#8492a6";
+                ContextArc=dark?"#73f9da":"#004836";
+                LimitArc=dark?"#9ae4ff":"#003c74";
+                LimitLow=dark?"#ffada9":"#800d22";
+                ReserveArc=dark?"#ffdd89":"#603600";
             }
         }
         readonly string template;
@@ -80,6 +88,13 @@ namespace Huajing {
                 .Replace("@@ACTION@@",c.Action)
                 .Replace("@@ACTIONHOVER@@",c.ActionHover)
                 .Replace("@@REVERSE@@",c.Reverse)
+                // 仅传入配色。用量、剩余额度和低额度状态均由客户端本身维护。
+                .Replace("@@RING_BASE@@",c.RingBase)
+                .Replace("@@RING_TRACK@@",c.RingTrack)
+                .Replace("@@CONTEXT_ARC@@",c.ContextArc)
+                .Replace("@@LIMIT_ARC@@",c.LimitArc)
+                .Replace("@@LIMIT_LOW@@",c.LimitLow)
+                .Replace("@@RESERVE_ARC@@",c.ReserveArc)
                 .Replace("@@EDGE@@",d?"rgba(211,230,255,.22)":"rgba(19,46,74,.19)")
                 .Replace("@@LINK@@",d?"#a9e9fe":"#005782")
                 .Replace("@@USER@@",d?"rgba(41,68,95,.88)":"rgba(212,233,248,.96)")

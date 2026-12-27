@@ -2,15 +2,17 @@
 
 为 Windows 版 Codex 提供静态壁纸和独立的中文设置面板。切换壁纸时，当前窗口、对话和输入位置保持不变。
 
-**2.5.0** · Windows x64 · .NET Framework 4.8 · C# / WPF
+**2.5.1** · Windows x64 · .NET Framework 4.8 · C# / WPF
 
-[下载 Windows 便携版](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.5.0/Huajing-2.5.0-windows-x64.zip) · [版本说明](https://github.com/Waldeinsamk/huajing-codex/releases/tag/v2.5.0) · [SHA-256 校验文件](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.5.0/Huajing-2.5.0-windows-x64.zip.sha256)
+[下载 Windows 便携版](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.5.1/Huajing-2.5.1-windows-x64.zip) · [版本说明](https://github.com/Waldeinsamk/huajing-codex/releases/tag/v2.5.1) · [SHA-256 校验文件](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.5.1/Huajing-2.5.1-windows-x64.zip.sha256)
+
+**本次更新**　上下文已用量显示为绿色进度弧，剩余额度显示为蓝色进度弧。两种主题都强化了底环和进度的对比，保留原生低额度提醒、分段显示及悬停提示。
 
 ![极简壁纸设置面板，示例内容来自离线测试](极简壁纸设置.png)
 
 ## 下载与使用
 
-在本仓库的 **Releases** 中下载 `Huajing-2.5.0-windows-x64.zip`，解压后运行 `花境.exe`。请把 `花境一键切换.exe` 和主程序留在同一目录。
+在本仓库的 **Releases** 中下载 `Huajing-2.5.1-windows-x64.zip`，解压后运行 `花境.exe`。请把 `花境一键切换.exe` 和主程序留在同一目录。
 
 | 入口 | 使用方式 |
 | --- | --- |

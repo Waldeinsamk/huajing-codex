@@ -1,4 +1,4 @@
-/* 花境 2.5。只对本地桌面工作区着色，系统强制颜色模式和打印保持原生。 */
+/* 花境 2.5.1。只对本地桌面工作区着色，系统强制颜色模式和打印保持原生。 */
 @media screen and (forced-colors: none) {
   /* 只检查稳定的输入框或滚动容器，不用消息数量、正文或虚拟列表行做匹配条件。 */
   html:is([data-codex-window-type="electron"],[data-codex-os="win32"]) :is([data-app-shell-frame],[data-app-shell-workspace]:not([data-app-shell-frame] *)):has(:is([data-codex-composer-root],[data-thread-find-composer],[data-composer-body],[data-thread-scroll-footer],.thread-scroll-container,[data-home-below-composer],[data-codex-composer],[data-chatgpt-composer])) {
@@ -22,6 +22,12 @@
     --hj-action: @@ACTION@@;
     --hj-action-hover: @@ACTIONHOVER@@;
     --hj-reverse: @@REVERSE@@;
+    --hj-ring-base: @@RING_BASE@@;
+    --hj-ring-track: @@RING_TRACK@@;
+    --hj-context-arc: @@CONTEXT_ARC@@;
+    --hj-limit-arc: @@LIMIT_ARC@@;
+    --hj-limit-low: @@LIMIT_LOW@@;
+    --hj-reserve-arc: @@RESERVE_ARC@@;
     --app-shell-page-window-fill: transparent !important;
     --app-shell-panel-background: var(--hj-page) !important;
     --app-shell-sidebar-docked-background: transparent !important;
@@ -163,6 +169,41 @@
         opacity: 1 !important;
       }
       &:focus-visible {outline: 2px solid var(--hj-link) !important; outline-offset: -2px;}
+    }
+
+    /* 上下文图标原为 12px。只在原有图标槽内放大至 15px，不改鼠标命中范围或进度数值。 */
+    & span[role="img"][aria-label].icon-xs.text-codex-description > svg[width="12"][height="12"]:has(> circle[stroke-dasharray="100"]) {
+      width: 15px !important;
+      height: 15px !important;
+      background-color: var(--hj-ring-base) !important;
+      border-radius: 50%;
+      /* 只有底环需要取消原本的 16% 透明度。进度为 0 时保留客户端的隐藏状态。 */
+      & > circle[stroke="currentColor"]:not([stroke-dasharray]) {
+        stroke: var(--hj-ring-track) !important;
+        opacity: 1 !important;
+      }
+      & > circle[stroke-dasharray="100"] {
+        stroke: var(--hj-context-arc) !important;
+      }
+    }
+
+    /* 额度有整圈、上下两段和备用额度三种路径。只命中包含原生额度轨道的控件。 */
+    & span.size-7:is([data-reduced-motion],[data-transition-phase] *):has(svg[data-no-autosize] path[stroke^="var(--color-usage-"]) {
+      --color-usage-meter-fill: var(--hj-limit-arc) !important;
+      --color-usage-meter-track: var(--hj-ring-track) !important;
+      --color-usage-meter-symbol: var(--hj-ink) !important;
+      --color-usage-meter-warning: var(--hj-limit-low) !important;
+      --color-usage-reserve: var(--hj-reserve-arc) !important;
+      --color-usage-reserve-track: var(--hj-ring-track) !important;
+      background-color: var(--hj-ring-base) !important;
+      border-radius: 50%;
+      /* 只加粗外圈路径。保留原生 currentColor、预警、分段悬停和空值逻辑。 */
+      & > svg[data-no-autosize][fill="none"] > g > path[stroke^="var(--color-usage-"] {
+        stroke-width: 2.4 !important;
+      }
+      & > svg[data-no-autosize][fill="none"] > g > g > path[stroke="currentColor"] {
+        stroke-width: 2.8 !important;
+      }
     }
 
     /* 每个对话视口只绘制一次纯色阅读衬底。消息、工具结果和虚拟行沿用原布局。 */

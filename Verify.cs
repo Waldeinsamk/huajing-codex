@@ -47,6 +47,16 @@ namespace Huajing {
         }
         // 实际使用的项目栏、选区和操作按钮都应有独立的底色；禁用项仍有较弱但清楚的字色。
         static void CheckControlContrast(string css,bool dark) {
+            // 小圆环需要与底色、轨道同时分明。提醒和备用额度也按同一标准检查。
+            Check(RoleRatio(css,"ring-track","ring-base")>=3,"track on base");
+            foreach(string role in new[]{"context-arc","limit-arc","limit-low","reserve-arc"}) {
+                Check(RoleRatio(css,role,"ring-base")>=7,role+" on background");
+                Check(RoleRatio(css,role,"ring-track")>=3,role+" on track");
+            }
+            Check(!css.Contains("stroke-dasharray:")&&!css.Contains("stroke-dashoffset:")&&!css.Contains("stroke-linecap:")&&!css.Contains("path-length:"),"native ring geometry");
+            Check(css.Contains("--color-usage-meter-warning: var(--hj-limit-low)")&&css.Contains("--color-usage-reserve: var(--hj-reserve-arc)"),"native warning channels");
+            Console.WriteLine("{0} ring ratios: track {1:F2}, context {2:F2}, limit {3:F2}, warning {4:F2}",dark?"dark":"light",
+                RoleRatio(css,"ring-track","ring-base"),RoleRatio(css,"context-arc","ring-base"),RoleRatio(css,"limit-arc","ring-base"),RoleRatio(css,"limit-low","ring-base"));
             Check(RoleRatio(css,"ink","control")>=7,"toolbar text");
             Check(RoleRatio(css,"ink","hover")>=7,"toolbar hover");
             Check(RoleRatio(css,"muted","control")>=4.5,"disabled undo");
@@ -365,7 +375,7 @@ namespace Huajing {
                             native.Strength=1;native.Focus=96;
                             string dim=maker.Style(native,true,false);
                             Check(ImageData(bright,"jpeg")!=ImageData(dim,"jpeg") && ImageData(dim,"jpeg")!=ImageData(css,"jpeg"),"single precomposed brightness");
-                            foreach(string role in new[]{"ink","soft","control","hover","muted","select","action","action-hover","reverse"})
+                            foreach(string role in new[]{"ink","soft","control","hover","muted","select","action","action-hover","reverse","ring-track","ring-base","context-arc","limit-arc","limit-low","reserve-arc"})
                                 Check(RoleLuma(bright,role)==RoleLuma(css,role)&&RoleLuma(dim,role)==RoleLuma(css,role),"static "+role);
                             native.Strength=94;native.Focus=78;
                         }
@@ -442,6 +452,16 @@ namespace Huajing {
                         var colors=new LayerTheme.Controls(dark);
                         Export(panel,dark?@"build\LayerControls.png":@"build\LayerControlsLight.png");
                         ExportControls(panel,dark);
+                        // 只核对离线示例卡片。分层配色与 UI 共用色板，切换明暗不能让进度圈消失或挤压输入文本。
+                        var context=panel.Find<StackPanel>("ContextSample");
+                        var quota=panel.Find<StackPanel>("QuotaSample");
+                        var placeholder=panel.Find<TextBlock>("SamplePlaceholder");
+                        Check(quota.Visibility==Visibility.Visible&&quota.ActualWidth<=98&&context.ActualHeight>=15,"meter bounds");
+                        Check(panel.Find<Border>("SampleLastRow").Visibility==Visibility.Collapsed,"no placeholder under the quota sample");
+                        Check(context.TranslatePoint(new System.Windows.Point(0,0),placeholder).X>=placeholder.DesiredSize.Width+8,"context text fits");
+                        Check(((SolidColorBrush)panel.Find<System.Windows.Shapes.Path>("ContextArc").Stroke).Color.ToString().Substring(3).ToLowerInvariant()==colors.ContextArc.Substring(1),"context color");
+                        Check(((SolidColorBrush)panel.Find<System.Windows.Shapes.Path>("QuotaArc").Stroke).Color.ToString().Substring(3).ToLowerInvariant()==colors.LimitArc.Substring(1),"quota color");
+                        Check(((SolidColorBrush)panel.Find<System.Windows.Shapes.Ellipse>("QuotaTrack").Stroke).Color.ToString().Substring(3).ToLowerInvariant()==colors.RingTrack.Substring(1),"track color");
                         string fg=((SolidColorBrush)previewBox.SelectionTextBrush).Color.ToString();
                         string bg=((SolidColorBrush)previewBox.SelectionBrush).Color.ToString();
                         Check(fg.Substring(3).ToLowerInvariant()==colors.Reverse.Substring(1)&&bg.Substring(3).ToLowerInvariant()==colors.Selection.Substring(1),"preview follows selected palette");
@@ -469,6 +489,7 @@ namespace Huajing {
                     panel.Find<Slider>("Focus").Value=91;
                     panel.SwitchStudio(false);
                     Check(blurSlider.Visibility==Visibility.Visible && panel.Find<Grid>("BlurRow").Visibility==Visibility.Visible,"normal overlay controls still available");
+                    Check(panel.Find<StackPanel>("QuotaSample").Visibility==Visibility.Collapsed,"meter example only in layered preview");
                     var restored=Options.Load(layerPath,true);
                     Check(restored.Focus==91 && restored.Index==13 && !restored.Dark && restored.Anchor==0,"retain new layer");
                     Check(panel.Find<TextBlock>("ArtName").Text=="星月夜" && panel.Find<Slider>("Strength").Value==89,"retain legacy");

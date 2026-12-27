@@ -71,6 +71,40 @@ def fixture(state):
         <button id="other">other button</button>
         <div data-composer-body><textarea id="draft"></textarea></div>
     </section>'''))
+    # 以固定数据分别覆盖空值、满值、低额度和双段，替换本地化标签来检查选择器不依赖文字。
+    context=doc.get_element_by_id("context")
+    context.getparent().set("aria-label","Context usage" if state=="hover" else "上下文用量")
+    quota=doc.get_element_by_id("quota")
+    progress=doc.get_element_by_id("quotaProgress")
+    context_progress=doc.get_element_by_id("contextProgress")
+    if state in ("single","aria"):
+        amount=0 if state=="single" else 100
+        for arc in (progress,context_progress):
+            arc.set("stroke-dashoffset",str(100-amount))
+            arc.set("opacity","0" if amount==0 else "1")
+    if state=="focus":
+        progress.set("class","low-example")
+        progress.set("stroke-dashoffset","94")
+        quota.set("data-reduced-motion","true")
+    if state=="below":
+        doc.get_element_by_id("quotaTrack").set("stroke","var(--color-usage-reserve-track)")
+        quota.attrib.pop("data-reduced-motion",None)
+    if state=="hover":
+        progress.getparent().set("data-muted","true")
+        extra=html.fragment_fromstring('''<g data-hovered="true" class="segment-example plan-example">
+          <path id="secondTrack" stroke="var(--color-usage-meter-track)" d="M1 0 L10 0"/>
+          <g><path id="secondProgress" stroke="currentColor" stroke-dasharray="100" stroke-dashoffset="26" d="M1 0 L10 0"/></g></g>''')
+        quota.find("svg").append(extra)
+    # 图标有相同的尺寸但结构不同，不允许给这些控件上色。
+    area.append(html.fragment_fromstring('''<section>
+      <span class="icon-xs text-codex-description" role="img" aria-label="model">
+        <svg width="12" height="12" id="plain"><circle stroke="currentColor" id="plainCircle"></circle></svg>
+      </span>
+      <span class="size-7" data-reduced-motion="true" id="nearbyButton">
+        <svg data-no-autosize="true" fill="none"><g><path id="settingsIcon" stroke="currentColor"></path></g></svg>
+      </span>
+      <svg id="otherRing" width="12" height="12"><circle id="loading" stroke-dasharray="100"></circle></svg>
+    </section>'''))
     root = ElementWrapper.from_html_root(doc)
     return root
 
@@ -97,6 +131,32 @@ def verify(key):
             pair = data.get((el.etree_element,pseudo),{}).get(name)
             ok = pair is None if expected is None else (pair and pair[1]==expected and (pair[0][0] or not strong))
             check(ok, str((key,state,selector,pseudo,name,expected,pair)))
+        # 使用与安装包相同的 SVG 图元结构检查颜色和线宽，数据、空弧和预警逻辑归宿主管理。
+        test("#context","width","15px")
+        test("#context","height","15px")
+        test("#context","background-color","var(--hj-ring-base)")
+        test("#contextTrack","stroke","var(--hj-ring-track)")
+        test("#contextTrack","opacity","1")
+        test("#contextProgress","stroke","var(--hj-context-arc)")
+        test("#quota","background-color","var(--hj-ring-base)")
+        for token,role in [("meter-fill","limit-arc"),("meter-track","ring-track"),("meter-symbol","ink"),
+                           ("meter-warning","limit-low"),("reserve","reserve-arc"),("reserve-track","ring-track")]:
+            test("#quota","--color-usage-"+token,"var(--hj-"+role+")")
+        test("#quotaTrack","stroke-width","2.4")
+        test("#quotaProgress","stroke-width","2.8")
+        test("#quotaProgress","stroke")
+        test("#quotaProgress","color")
+        if state=="hover":
+            test("#secondTrack","stroke-width","2.4")
+            test("#secondProgress","stroke-width","2.8")
+            test("#secondProgress","stroke")
+            test("[data-muted]","opacity")
+        for who in ("#contextProgress","#quotaProgress"):
+            for field in ("opacity","display","stroke-dashoffset","stroke-dasharray","transform","animation","pointer-events"):
+                test(who,field)
+        for who in ("#plain","#plainCircle","#nearbyButton","#settingsIcon","#otherRing","#loading"):
+            for field in ("stroke","stroke-width","width","opacity","background-color","--color-usage-meter-fill"):
+                test(who,field)
         # 亮暗版均使用同一套语义规则，颜色值和相对亮度由 Verify.cs 独立验证。
         test("[data-composer-utility-rail]","background","var(--hj-control)")
         test("#project","background","var(--hj-hover)" if state=="hover" else "var(--hj-control)")
