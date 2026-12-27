@@ -1,0 +1,36 @@
+# 编译和验证产生的可执行文件、临时工程及缓存。
+/build/
+/theme/test/
+/.vs/
+/bin/
+/obj/
+*.exe
+*.pdb
+*.dll
+*.user
+*.suo
+*.tmp
+*.log
+*.zip
+*.lnk
+__pycache__/
+*.py[cod]
+node_modules/
+Thumbs.db
+.DS_Store
+
+# 本机偏好、登录配置和环境文件不属于项目。
+.env
+.env.*
+*.pem
+*.key
+*.pfx
+*.p12
+*.token
+settings.json
+settings-layers.json
+DesktopTheme/
+HuajingCodex/
+.codex/
+.gh/
+github-tools/

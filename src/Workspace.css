@@ -1,0 +1,243 @@
+/* 花境 2.5。只对本地桌面工作区着色，系统强制颜色模式和打印保持原生。 */
+@media screen and (forced-colors: none) {
+  /* 只检查稳定的输入框或滚动容器，不用消息数量、正文或虚拟列表行做匹配条件。 */
+  html:is([data-codex-window-type="electron"],[data-codex-os="win32"]) :is([data-app-shell-frame],[data-app-shell-workspace]:not([data-app-shell-frame] *)):has(:is([data-codex-composer-root],[data-thread-find-composer],[data-composer-body],[data-thread-scroll-footer],.thread-scroll-container,[data-home-below-composer],[data-codex-composer],[data-chatgpt-composer])) {
+    --hj-top: rgba(@@BASE@@,@@TOP@@);
+    --hj-ground: @@BASE@@;
+    --hj-ink: @@INK@@;
+    --hj-soft: @@SOFT@@;
+    --hj-line: @@EDGE@@;
+    --hj-link: @@LINK@@;
+    --hj-sidebar: rgba(var(--hj-ground),@@SIDE@@);
+    --hj-composer: rgba(var(--hj-ground),@@COMPOSER@@);
+    --hj-page: rgba(var(--hj-ground),@@READ@@);
+    --hj-code: rgba(@@CODE@@,@@EDITOR@@);
+    --hj-surface: rgb(var(--hj-ground));
+    --hj-accent-bg: @@USER@@;
+    /* 以下底色独立于壁纸、浓度及宿主主题，成对指定文字颜色。 */
+    --hj-control: @@CONTROL@@;
+    --hj-hover: @@HOVER@@;
+    --hj-muted: @@MUTED@@;
+    --hj-select: @@SELECT@@;
+    --hj-action: @@ACTION@@;
+    --hj-action-hover: @@ACTIONHOVER@@;
+    --hj-reverse: @@REVERSE@@;
+    --app-shell-page-window-fill: transparent !important;
+    --app-shell-panel-background: var(--hj-page) !important;
+    --app-shell-sidebar-docked-background: transparent !important;
+    --wallpaper-sidebar-text: var(--hj-ink) !important;
+    --app-shell-sidebar-divider: var(--hj-line) !important;
+    --composer-background-color: transparent !important;
+    --composer-layout-surface-background: transparent !important;
+    --composer-layout-surface-fill: var(--hj-composer) !important;
+    --composer-layout-surface-backdrop-filter: none !important;
+    --codeblock-background-color: var(--hj-code) !important;
+    --smoothing-background-color: transparent !important;
+    --color-text: var(--hj-ink) !important;
+    --app-color-text-foreground: var(--hj-ink) !important;
+    --app-color-text-foreground-secondary: var(--hj-soft) !important;
+    --app-color-text-foreground-tertiary: var(--hj-soft) !important;
+    --color-text-secondary: var(--hj-soft) !important;
+    --color-text-tertiary: var(--hj-soft) !important;
+    --color-text-primary: var(--hj-ink) !important;
+    --color-text-prose: var(--hj-ink) !important;
+    --color-text-emphasis: var(--hj-ink) !important;
+    --color-token-text-primary: var(--hj-ink) !important;
+    --color-token-text-secondary: var(--hj-soft) !important;
+    --color-token-text-tertiary: var(--hj-soft) !important;
+    --color-icon: var(--hj-ink) !important;
+    --color-icon-primary: var(--hj-ink) !important;
+    --color-icon-secondary: var(--hj-soft) !important;
+    --color-icon-tertiary: var(--hj-soft) !important;
+    --color-surface: var(--hj-surface) !important;
+    --color-surface-secondary: @@SECONDARY@@ !important;
+    --color-surface-tertiary: @@SECONDARY@@ !important;
+    --color-surface-elevated: @@ELEVATED@@ !important;
+    --color-surface-elevated-secondary: @@ELEVATED@@ !important;
+    --color-token-main-surface-primary: var(--hj-surface) !important;
+    --color-token-main-surface-secondary: @@SECONDARY@@ !important;
+    --color-border: var(--hj-line) !important;
+    --color-token-border: var(--hj-line) !important;
+    --color-token-link: var(--hj-link) !important;
+    --color-text-link: var(--hj-link) !important;
+    --color-background-composer-primary: transparent !important;
+    --app-color-background-composer-primary: transparent !important;
+    --app-color-icon-primary: var(--hj-ink) !important;
+    --app-color-icon-secondary: var(--hj-soft) !important;
+    --app-color-icon-tertiary: var(--hj-soft) !important;
+    color-scheme: @@MODE@@;
+    color: var(--hj-ink) !important;
+    /* 亮度随壁纸编码。滚动层的底图只有这一张，没有渐变、二次纹理或固定背景。 */
+    background: url("data:image/jpeg;base64,@@IMAGE@@") @@POS@@% 49% / cover no-repeat var(--hj-surface) !important;
+
+    /* 保持宿主原有尺寸与滚动逻辑。清掉壳层原有的实色背景，保留菜单和审批区域。 */
+    & :is([data-app-shell-workspace],[data-app-shell-workspace-row],[data-app-shell-surface-backing],
+        [data-app-shell-main-surface],[data-app-shell-main-pane],[data-app-shell-page-surface],
+        [data-app-shell-pane-content-viewport],[data-codex-history-swipe-page],
+        [data-thread-composer-backdrop],[data-thread-footer-background],[data-home-feed-viewport]),
+    & :is(.bg-surface,.bg-surface-secondary,.bg-token-main-surface-primary,.bg-surface-canvas,.bg-background-primary):has(:is([data-codex-composer-root],.thread-scroll-container,[data-thread-scroll-footer])) {
+      background: transparent !important;
+      box-shadow: none !important;
+    }
+    & :is([data-app-shell-surface-backing],[data-app-shell-main-surface],[data-app-shell-main-pane],
+        [data-app-shell-workspace],[data-thread-composer-backdrop])::before,
+    & :is([data-app-shell-main-surface],[data-app-shell-main-pane],[data-thread-composer-backdrop])::after,
+    & [data-app-shell-main-surface] > div:has(> [data-app-shell-main-pane])::before {
+      background: transparent !important;
+    }
+
+    /* 侧栏、顶栏、输入框只有纯色半透明背景。关掉宿主可能继承的滤镜和阴影。 */
+    & :is(.app-shell-left-panel,[data-app-shell-leading-sidebar],[data-app-shell-floating-left-panel]),
+    & [data-sidebar-navigation-root]:not(.app-shell-left-panel *) {
+      background: var(--hj-sidebar) !important;
+      color: var(--hj-ink) !important;
+      backdrop-filter: none !important;
+      box-shadow: none !important;
+    }
+    & .app-shell-left-panel::after,
+    & .app-shell-left-panel :is([data-sidebar-navigation-root],.sidebar-navigation,.bg-surface) {
+      background: transparent !important;
+    }
+    & :is([data-app-shell-titlebar],[data-app-shell-header-toolbar],[data-app-shell-main-titlebar],[data-app-shell-page-header]) {
+      background: var(--hj-top) !important;
+      color: var(--hj-ink) !important;
+      backdrop-filter: none !important;
+      box-shadow: none !important;
+    }
+    & :is([data-app-action-sidebar-thread-selected=true],[data-app-action-sidebar-thread-active=true],
+          [data-app-action-sidebar-thread-row]:hover,[data-app-action-sidebar-project-row]:hover) {
+      background-color: var(--hj-line) !important;
+    }
+    & :is([data-composer-surface-variant],[data-composer-appearance],[data-thread-find-composer]):not(:has(.composer-surface,[class*="ComposerSurface-"],[class*="composerSurface-"],[data-composer-surface-variant],[data-composer-appearance])),
+    & :is(.composer-surface,[class*="ComposerSurface-"],[class*="composerSurface-"]) {
+      background: var(--hj-composer) !important;
+      color: var(--hj-ink) !important;
+      backdrop-filter: none !important;
+      box-shadow: none !important;
+      border-color: var(--hj-line) !important;
+    }
+    & :is([data-composer-body],[data-composer-input],[data-composer-trailing-controls],[data-composer-leading-controls],.ProseMirror) {
+      color: var(--hj-ink) !important;
+      caret-color: var(--hj-ink) !important;
+      background-color: transparent !important;
+    }
+    & :is([data-composer-body],[data-composer-input]) :is(textarea,[contenteditable="true"]) {
+      color: var(--hj-ink) !important;
+      caret-color: var(--hj-ink) !important;
+    }
+    /* 同时适配文本框、普通编辑器和带提示词的编辑器。取消默认的二次半透明。 */
+    & :is([data-composer-body],[data-composer-input],.ProseMirror) {
+      --composer-editor-placeholder-opacity: 1 !important;
+    }
+    & :is([data-composer-input],[data-composer-body]) textarea::placeholder,
+    & textarea[data-composer-input]::placeholder,
+    & :is([data-composer-input],[data-composer-body],[data-codex-composer-root]) .ProseMirror :is(.placeholder,[data-placeholder],.is-editor-empty)::before,
+    & :is([data-composer-input],[data-composer-body],[data-codex-composer-root]) .ProseMirror :is([data-cumberbatch],.cumberbatch-content) {
+      color: var(--hj-soft) !important;
+      opacity: 1 !important;
+    }
+
+    /* 只着色运行位置与项目选择所在的工具行，不影响相邻的审批、警告或附件。 */
+    & :is([data-composer-utility-rail],.bg-background-composer-action-bar) {
+      --color-background-composer-action-bar: var(--hj-control) !important;
+      --app-color-background-composer-action-bar: var(--hj-control) !important;
+      color: var(--hj-ink) !important;
+      background: var(--hj-control) !important;
+      border-color: var(--hj-line) !important;
+    }
+    & :is([data-composer-navigation-target="run-location"],[data-composer-navigation-target="workspace-project"],
+          [data-composer-navigation-target="starting-state"]):not([data-composer-dropdown-foreground="warning"]) {
+      color: var(--hj-ink) !important;
+      background: var(--hj-control) !important;
+      --composer-dropdown-label-color: currentColor !important;
+      &:is(:hover,[data-state="open"],[aria-expanded="true"]):not(:disabled,[aria-disabled="true"]) {
+        background: var(--hj-hover) !important;
+      }
+      /* 保留原生图标的线条与形状。警示徽记与原生禁用逻辑不变。 */
+      & :is(span,svg,[class*="ComposerDropdownLabel"]):not([data-composer-dropdown-foreground="warning"],[data-composer-dropdown-foreground="warning"] *) {
+        --composer-dropdown-label-value-color: currentColor !important;
+        color: inherit !important;
+      }
+      &:is(:disabled,[aria-disabled="true"]) {
+        color: var(--hj-muted) !important;
+        opacity: 1 !important;
+      }
+      &:focus-visible {outline: 2px solid var(--hj-link) !important; outline-offset: -2px;}
+    }
+
+    /* 每个对话视口只绘制一次纯色阅读衬底。消息、工具结果和虚拟行沿用原布局。 */
+    & :is(.thread-scroll-container,.messages-scroll,[data-paragen-scroll-root]):not(:is(.thread-scroll-container,.messages-scroll,[data-paragen-scroll-root]) *) {
+      background: var(--hj-page) !important;
+      color: var(--hj-ink) !important;
+      --color-text-prose: var(--hj-ink) !important;
+    }
+    & :is([data-user-message-bubble],[data-conversation-bubble]) {
+      --color-text-user-message: var(--hj-ink) !important;
+      color: var(--hj-ink) !important;
+      background-color: var(--hj-accent-bg) !important;
+    }
+    & :is(.markdown,[data-markdown-text-style="assistant-message"]) a {color:var(--hj-link) !important;}
+    & :is(.markdown,[data-markdown-text-style]) code:not(pre *) {
+      background-color: var(--hj-accent-bg) !important;
+      color: var(--hj-ink) !important;
+    }
+
+    /* 仅给文本区域定义选区配色。排除差异视图、审批、终端以及独立编辑器。 */
+    & :is([data-user-message-bubble],[data-conversation-bubble],[data-markdown-text-style],
+          [data-chatgpt-assistant-response],.markdown,[data-composer-body],[data-composer-input],
+          [data-codex-composer-root] .ProseMirror):not([data-diffs] *,[data-codex-terminal] *,
+          [data-codex-approval-surface] *,.monaco-editor *,.cm-editor *,.xterm *,.ProseMirror-hideselection) {
+      --color-background-text-selection: var(--hj-select) !important;
+      --text-selection-color: var(--hj-reverse) !important;
+      &::selection,
+      & :where(p,span,strong,b,em,i,a,code,pre,li,td,th,blockquote,h1,h2,h3,h4,h5,h6,textarea,input)::selection {
+        background-color: var(--hj-select) !important;
+        color: var(--hj-reverse) !important;
+        -webkit-text-fill-color: var(--hj-reverse) !important;
+        text-shadow: none !important;
+      }
+    }
+    /* 仅改文件摘要右侧操作行。避开透明的整卡点击层、文件名和红绿增删统计。 */
+    & [class~="group/turn-diff-header"] [class~="group-hover/turn-diff-header:visible"] {
+      color: var(--hj-link) !important;
+    }
+    & [class~="group/turn-diff-header"] > :is(.ms-auto,[class*="resource-card-row-padding-x"]) :is(button,[role="button"]):not(.absolute) {
+      color: var(--hj-ink) !important;
+      background: var(--hj-control) !important;
+      border-color: var(--hj-line) !important;
+      text-shadow: none !important;
+      & :is(span,svg) {color: inherit !important;}
+      &:hover:not(:disabled,[aria-disabled="true"]) {background: var(--hj-hover) !important;}
+      /* 末端为“查看变更”，独立的前景与底色覆盖原生浅色描边按钮。 */
+      &:is(:last-child,.bg-background-neutral-soft-alpha,.border-button-outline):not(:disabled,[aria-disabled="true"]) {
+        color: var(--hj-reverse) !important;
+        background: var(--hj-action) !important;
+        border-color: transparent !important;
+        &:hover {background: var(--hj-action-hover) !important;}
+      }
+      &:is(:disabled,[aria-disabled="true"]) {
+        color: var(--hj-muted) !important;
+        opacity: 1 !important;
+      }
+      &:focus-visible {outline: 2px solid var(--hj-link) !important; outline-offset: 2px;}
+    }
+    /* 代码单独处理。原生编辑器、终端、差异比较和安全确认区域保留自己的底色与高亮。 */
+    & pre:not([data-codex-terminal] *,[data-diffs] *,[data-codex-approval-surface] *) {
+      background-color: var(--hj-code) !important;
+      color: var(--hj-ink);
+    }
+    & pre code {color:inherit; background-color:transparent;}
+    & :is(.markdown,[data-markdown-text-style]) :is([class*="SmoothedCodeBlock-"],[data-code-block]) {
+      --codeblock-background-color:var(--hj-code) !important;
+      background-color:var(--hj-code) !important;
+      color:var(--hj-ink);
+    }
+    & :is(.markdown,[data-markdown-text-style]) pre :is(.hljs,.shiki) {
+      color:var(--hj-ink); background-color:transparent !important;
+    }
+    & :is(.markdown,[data-markdown-text-style]) pre :is(.hljs-comment,.token.comment) {color:var(--hj-soft) !important;}
+    & :is(.markdown,[data-markdown-text-style]) pre :is(.hljs-keyword,.token.keyword) {color:@@KEYWORD@@ !important;}
+    & :is(.markdown,[data-markdown-text-style]) pre :is(.hljs-string,.token.string) {color:@@STRING@@ !important;}
+    & :is(.markdown,[data-markdown-text-style]) pre :is(.hljs-number,.token.number) {color:@@NUMBER@@ !important;}
+  }
+}

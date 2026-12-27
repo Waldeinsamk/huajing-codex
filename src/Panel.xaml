@@ -1,0 +1,407 @@
+<!-- 花境设置窗口。资源随本地程序打包，运行时不读取外部 XAML。 -->
+<Window xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        Title="花境 · Codex 壁纸" Width="932" Height="678" ResizeMode="NoResize"
+        WindowStartupLocation="CenterScreen" WindowStyle="None" AllowsTransparency="True"
+        Background="Transparent" FontFamily="Microsoft YaHei UI" FontSize="14"
+        Foreground="#1A3535" UseLayoutRounding="True" TextOptions.TextFormattingMode="Display">
+  <Window.Resources>
+    <!-- 按钮和键盘焦点均保持可见，避免只能通过鼠标操作。 -->
+    <Style TargetType="Button">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Background" Value="Transparent"/>
+      <Setter Property="Foreground" Value="#325352"/>
+      <Setter Property="Padding" Value="10,6"/>
+      <Setter Property="BorderBrush" Value="Transparent"/>
+      <Setter Property="BorderThickness" Value="1"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="Outer" CornerRadius="8" Background="{TemplateBinding Background}"
+              Padding="{TemplateBinding Padding}" BorderThickness="{TemplateBinding BorderThickness}" BorderBrush="{TemplateBinding BorderBrush}">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center" RecognizesAccessKey="True" />
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Outer" Property="BorderBrush" Value="#64A69D"/></Trigger>
+              <Trigger Property="IsPressed" Value="True"><Setter TargetName="Outer" Property="Opacity" Value=".72"/></Trigger>
+              <Trigger Property="IsKeyboardFocused" Value="True"><Setter TargetName="Outer" Property="BorderBrush" Value="#087E78"/></Trigger>
+              <Trigger Property="IsEnabled" Value="False"><Setter TargetName="Outer" Property="Opacity" Value=".52"/></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- 胶囊开关。浅灰表示关，蓝绿色表示开，圆点可以指示状态。 -->
+    <Style TargetType="CheckBox" x:Key="Switch">
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="VerticalAlignment" Value="Center" />
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="CheckBox">
+            <Border x:Name="Pill" Background="#B9C6C5" CornerRadius="13" Width="42" Height="24" Padding="3">
+              <Ellipse x:Name="Knob" Fill="White" HorizontalAlignment="Left" Width="18" Height="18"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsChecked" Value="True">
+                <Setter TargetName="Pill" Property="Background" Value="#0F7973"/>
+                <Setter TargetName="Knob" Property="HorizontalAlignment" Value="Right"/>
+              </Trigger>
+              <Trigger Property="IsMouseOver" Value="True"><Setter TargetName="Pill" Property="Opacity" Value=".82" /></Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <!-- 用同一刻度展示浓度、景深和中央淡化，支持点击定位和方向键微调。 -->
+    <Style x:Key="Rail" TargetType="RepeatButton">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="RepeatButton">
+            <Grid Background="Transparent"><Border Background="{TemplateBinding Background}" Height="5" CornerRadius="2.5"/></Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="Slider">
+      <Setter Property="Height" Value="28"/>
+      <Setter Property="IsMoveToPointEnabled" Value="True"/>
+      <Setter Property="IsSnapToTickEnabled" Value="True"/>
+      <Setter Property="TickFrequency" Value="1"/>
+      <Setter Property="Cursor" Value="Hand"/>
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Slider">
+            <Grid Background="Transparent">
+              <Track x:Name="PART_Track">
+                <Track.DecreaseRepeatButton><RepeatButton Style="{StaticResource Rail}" Background="#18847B" Command="Slider.DecreaseLarge" /></Track.DecreaseRepeatButton>
+                <Track.Thumb>
+                  <Thumb Width="18" Height="18">
+                    <Thumb.Template>
+                      <ControlTemplate TargetType="Thumb">
+                        <Ellipse Fill="White" StrokeThickness="3.5" Stroke="#14796F" />
+                      </ControlTemplate>
+                    </Thumb.Template>
+                  </Thumb>
+                </Track.Thumb>
+                <Track.IncreaseRepeatButton><RepeatButton Style="{StaticResource Rail}" Background="#DFE7E5" Command="Slider.IncreaseLarge"/></Track.IncreaseRepeatButton>
+              </Track>
+            </Grid>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+    <Style TargetType="TextBlock" x:Key="Value">
+      <Setter Property="HorizontalAlignment" Value="Right" />
+      <Setter Property="FontFamily" Value="Times New Roman, SimSun" />
+      <Setter Property="FontWeight" Value="Bold" />
+      <Setter Property="FontSize" Value="17" />
+      <Setter Property="Foreground" Value="#0B7068" />
+    </Style>
+    <Style TargetType="Button" x:Key="Mode" BasedOn="{StaticResource {x:Type Button}}">
+      <Setter Property="FontSize" Value="12"/>
+      <Setter Property="Padding" Value="12,3"/>
+      <Setter Property="Height" Value="26"/>
+    </Style>
+  </Window.Resources>
+  <Viewbox Stretch="Uniform">
+    <Grid Width="932" Height="678">
+      <Border Margin="16" CornerRadius="18" Background="#FBFCFA" BorderBrush="#CBDAD6" BorderThickness="1">
+        <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity=".18" Color="#142E2C"/></Border.Effect>
+      </Border>
+      <Grid Margin="17">
+        <Grid.RowDefinitions>
+          <RowDefinition Height="68" />
+          <RowDefinition Height="*" />
+          <RowDefinition Height="70" />
+        </Grid.RowDefinitions>
+        <!-- 标题栏也可拖动窗口。右上角关闭面板后程序驻留托盘。 -->
+        <Grid Name="Bar" Background="Transparent" Margin="26,0,17,0">
+          <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+            <Image Name="Logo" Width="34" Height="34"/>
+            <TextBlock Text="花境" Margin="11,0,14,0" FontFamily="SimSun" FontSize="25" FontWeight="Bold" VerticalAlignment="Center"/>
+            <Border Width="1" Height="17" Background="#D6DEDB"/>
+            <TextBlock Text="Codex 壁纸  2.5" Margin="14,0,0,0" Foreground="#526966" FontFamily="Times New Roman, SimSun" FontSize="16" VerticalAlignment="Center"/>
+          </StackPanel>
+          <!-- 所有换图操作都针对当前窗口。无需再次启动客户端。 -->
+          <Border Background="#E6EEEB" CornerRadius="12" Padding="4" HorizontalAlignment="Center" VerticalAlignment="Center">
+            <StackPanel Orientation="Horizontal">
+              <Button Name="PrevPaper" Content="‹  上一张" Padding="12,5" FontSize="14" ToolTip="在当前窗口换回上一张壁纸"/>
+              <Button Name="NextPaper" Content="下一张  ›" Background="#106F68" Foreground="White" Padding="14,5" FontSize="14" ToolTip="在当前窗口切换壁纸  Ctrl + Alt + J"/>
+            </StackPanel>
+          </Border>
+          <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+            <TextBlock Name="EnableLabel" Text="启用壁纸" VerticalAlignment="Center" Margin="0,0,10,0"/>
+            <CheckBox Name="Enabled" Style="{StaticResource Switch}" AutomationProperties.Name="启用壁纸"/>
+            <Border Width="1" Height="19" Background="#D6DEDB" Margin="20,0,10,0"/>
+            <Button Name="ClosePanel" Width="36" Height="36" Padding="0" ToolTip="收起到托盘  (Esc)" AutomationProperties.Name="收起到托盘">
+              <Path Data="M1,1 L13,13 M1,13 L13,1" Stroke="#395653" StrokeThickness="1.5"/>
+            </Button>
+          </StackPanel>
+        </Grid>
+        <Border Height="1" Background="#E3EAE7" VerticalAlignment="Bottom"/>
+        <!-- 左侧是离线样例。分层模式先画背景，再画各个衬底和文字。旧版模式继续沿用原来的混合顺序。 -->
+        <Grid Grid.Row="1" Margin="26,16,26,16">
+          <Grid.ColumnDefinitions>
+            <ColumnDefinition Width="516"/><ColumnDefinition Width="28"/><ColumnDefinition Width="*"/>
+          </Grid.ColumnDefinitions>
+          <Grid>
+            <Grid.RowDefinitions>
+              <RowDefinition Height="32"/><RowDefinition Height="12"/><RowDefinition Height="290"/>
+              <RowDefinition Height="46"/><RowDefinition Height="*"/>
+            </Grid.RowDefinitions>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <TextBlock Name="ArtName" Text="杏花初绽" FontSize="19" FontFamily="SimSun" FontWeight="Bold"/>
+              <TextBlock Name="ArtMeta" Text="模拟预览" VerticalAlignment="Center" Foreground="#536D69" FontFamily="Times New Roman, SimSun" FontSize="13" Margin="12,1,0,0"/>
+            </StackPanel>
+            <Border Background="#E9EFEC" HorizontalAlignment="Right" Padding="3" CornerRadius="10">
+              <StackPanel Orientation="Horizontal">
+                <Button Name="ModeLight" Content="浅色" Style="{StaticResource Mode}"/>
+                <Button Name="ModeDark" Content="深色" Style="{StaticResource Mode}"/>
+                <Button Name="ModeRaw" Content="原图" Style="{StaticResource Mode}"/>
+              </StackPanel>
+            </Border>
+            <Grid Name="SampleViewport" Grid.Row="2" Background="#E6EEEC">
+              <Grid.Clip><RectangleGeometry Rect="0,0,516,290" RadiusX="13" RadiusY="13"/></Grid.Clip>
+              <Image Name="BackPicture" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+              <Grid Name="Mock" Background="White" TextElement.Foreground="#162320" TextElement.FontFamily="Times New Roman, SimSun">
+                <Border Name="Rail" Background="#0B66706B" Width="110" HorizontalAlignment="Left">
+                  <StackPanel Margin="13,17,9,0">
+                    <TextBlock FontFamily="Times New Roman" Text="Codex" FontSize="16" FontWeight="Bold" Margin="0,0,0,20"/>
+                    <TextBlock Text="＋  新对话" FontSize="11"/>
+                    <TextBlock Text="项目" FontSize="11" Opacity=".65" Margin="0,26,0,12"/>
+                    <TextBlock Text="论文笔记" FontSize="11" Margin="0,0,0,12"/>
+                    <TextBlock Text="数据分析" FontSize="11" />
+                    <TextBlock Text="最近" FontSize="11" Opacity=".65" Margin="0,26,0,12"/>
+                    <Border Height="5" CornerRadius="2" Background="#32748380" Margin="0,0,10,11"/>
+                    <Border Height="5" CornerRadius="2" Background="#32748380" Margin="0,0,26,11"/>
+                    <Border Height="5" CornerRadius="2" Background="#32748380" Margin="0,0,19,0"/>
+                  </StackPanel>
+                </Border>
+                <!-- 只给模拟对话视口一层纯色衬底。首页保持原图，聊天示例不额外铺设消息卡片。 -->
+                <Border Name="SampleBackdrop" Margin="110,0,0,0" Visibility="Collapsed" IsHitTestVisible="False"/>
+                <!-- 模拟不同内容密度，使用固定样例，不引用真实会话。 -->
+                <Border Name="SampleBar" CornerRadius="14" VerticalAlignment="Top" Margin="110,15,0,0" Padding="3" HorizontalAlignment="Center" Background="#D20B1629" Visibility="Collapsed">
+                  <StackPanel Orientation="Horizontal">
+                    <Button Name="SampleHome" Content="首页" Style="{StaticResource Mode}"/>
+                    <Button Name="SampleRead" Content="阅读" Style="{StaticResource Mode}"/>
+                    <Button Name="SampleCode" Content="代码" Style="{StaticResource Mode}"/>
+                    <Button Name="SampleContrast" Content="选区" Style="{StaticResource Mode}" ToolTip="拖选示例文字或展开示例变更"/>
+                  </StackPanel>
+                </Border>
+                <Border Name="SampleSheet" Margin="110,29,0,0" Padding="16,13" CornerRadius="12" BorderThickness="1" Width="340" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                  <StackPanel Name="SampleText">
+                    <TextBlock Text="冬夜，湖面上的第二条极光" FontSize="16" FontWeight="Bold" Margin="0,0,0,10"/>
+                    <TextBlock Text="我们把三脚架架在湖边，等云从山脊上散开。起初，天空只有一小段很淡的绿。几分钟后，光带的一端越过雪峰，另一端落在远处的山谷里。" FontSize="13" LineHeight="21" TextWrapping="Wrap"/>
+                    <TextBlock Text="风停了，水里也出现了一条极光。" FontSize="13" LineHeight="21" TextWrapping="Wrap" Margin="0,8,0,0"/>
+                  </StackPanel>
+                </Border>
+                <Border Name="SampleEditor" Margin="110,29,0,0" Padding="16,12" CornerRadius="12" BorderThickness="1" Width="340" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed">
+                  <StackPanel>
+                    <TextBlock Text="workspace.css" FontSize="15" FontWeight="Bold"/>
+                    <Border Height="1" Background="#6075899C" Margin="0,7,0,8"/>
+                    <TextBlock Text="/* 只给阅读区加衬底，文字保持清晰 */" FontSize="12" Margin="0,0,0,7"/>
+                    <TextBlock Name="SampleSelector" Text=".reading {" FontSize="15"/>
+                    <TextBlock Name="SampleCss" Text="    background: rgb(10 20 36 / 78%);" FontSize="14" Margin="0,4,0,0"/>
+                    <TextBlock Name="SampleInk" Text="    color: #f4f8ff;" FontSize="14" Margin="0,4,0,0"/>
+                    <TextBlock Text="}" FontSize="15" Margin="0,4,0,0"/>
+                  </StackPanel>
+                </Border>
+                <!-- 固定的可拖选示例与只读变更卡片。此处不能打开项目、回退文件或发送任何内容。 -->
+                <StackPanel Name="SampleControls" Margin="110,63,0,0" Width="344" VerticalAlignment="Top" HorizontalAlignment="Center" Visibility="Collapsed">
+                  <Border Name="SampleBubble" CornerRadius="12" Padding="11,10" HorizontalAlignment="Right">
+                    <Grid MinWidth="238" TextElement.FontFamily="Times New Roman, SimSun" TextElement.FontSize="14">
+                      <TextBox Name="SampleSelection" Text="雪山倒映在湖面，极光照亮了山脊。" FontFamily="Times New Roman, SimSun" FontSize="14"
+                          AutomationProperties.Name="固定选区样例" IsReadOnly="True" IsUndoEnabled="False" SelectionOpacity="1"
+                          IsInactiveSelectionHighlightEnabled="True" Background="Transparent" BorderThickness="0" Padding="0"
+                          ContextMenu="{x:Null}" ToolTip="按住鼠标左键拖动，试试选中文字。"/>
+                      <!-- WPF 失焦会改用系统灰色。只在此固定样例失焦时使用相同偏移重绘选区，鼠标事件仍由文本框处理。 -->
+                      <TextBlock Name="RestingSelection" IsHitTestVisible="False" Padding="2,0,0,0" TextWrapping="NoWrap"/>
+                    </Grid>
+                  </Border>
+                  <Border Name="SampleSummary" CornerRadius="11" Padding="12,8" Margin="0,12,0,13">
+                    <StackPanel>
+                      <Grid>
+                        <StackPanel VerticalAlignment="Center">
+                          <TextBlock FontSize="13" FontWeight="Bold" Text="已编辑 观测笔记.md"/>
+                          <StackPanel Orientation="Horizontal" Margin="0,3,0,0">
+                            <TextBlock Name="SampleAdd" FontSize="13" Text="+12"/>
+                            <TextBlock Name="SampleDelete" FontSize="13" Margin="7,0,0,0" Text="−7"/>
+                          </StackPanel>
+                        </StackPanel>
+                        <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                          <Border Name="SampleUndoBox" CornerRadius="7" Padding="8,5" Margin="0,0,7,0" VerticalAlignment="Center">
+                            <TextBlock Name="SampleUndo" FontSize="12" Text="撤销 ↶"/>
+                          </Border>
+                          <Button Name="SampleReview" FontFamily="Times New Roman, SimSun" Content="查看变更" FontSize="13" Padding="10,5" ToolTip="展开或收起固定示例，不读写任何文件"/>
+                        </StackPanel>
+                      </Grid>
+                      <TextBlock Name="SampleDetail" FontSize="13" Margin="0,7,0,1" Text="＋　拍摄地点在雪山北侧的湖边。" Visibility="Collapsed"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Name="SampleProjects" CornerRadius="11,11,0,0" Margin="9,0" Padding="12,7">
+                    <StackPanel Orientation="Horizontal">
+                      <Path Name="SampleLaptop" Data="M2,2 H16 V11 H2 Z M0,14 H18" StrokeThickness="1.3" VerticalAlignment="Center"/>
+                      <TextBlock Text="此计算机" FontSize="13" Margin="6,0,19,0"/>
+                      <Path Name="SampleFolder" Data="M1,2 H7 L9,4 H17 V14 H1 Z M1,7 H17" StrokeThickness="1.2" VerticalAlignment="Center"/>
+                      <TextBlock Text="选择项目" FontSize="13" Margin="6,0,0,0"/>
+                    </StackPanel>
+                  </Border>
+                  <Border Name="SampleDraft" CornerRadius="11" Padding="14,10" BorderThickness="1">
+                    <TextBlock Name="SamplePlaceholder" Text="输入你的问题" FontSize="13"/>
+                  </Border>
+                </StackPanel>
+                <StackPanel Name="SampleLanding" Margin="110,96,0,0" VerticalAlignment="Top" HorizontalAlignment="Center">
+                  <TextBlock Name="Greeting" Text="今天有什么安排？" HorizontalAlignment="Center" FontWeight="Bold" FontSize="19" />
+                  <Border Name="Composer" CornerRadius="14" BorderThickness="1" BorderBrush="#60647573" Padding="12,10,8,8" Margin="0,19,0,0" Width="287">
+                    <StackPanel>
+                      <TextBlock Text="输入你的问题" FontSize="11" Opacity=".78"/>
+                      <Grid Margin="0,11,0,0">
+                        <TextBlock Text="＋" FontSize="14" VerticalAlignment="Center"/>
+                        <Border HorizontalAlignment="Right" Background="#126D68" Height="19" Width="19" CornerRadius="10">
+                          <Path Data="M0,4 L4,0 8,4 M4,0 L4,9" Stroke="White" StrokeThickness="1.2" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                      </Grid>
+                    </StackPanel>
+                  </Border>
+                </StackPanel>
+              </Grid>
+              <Image Name="Preview" Stretch="Fill" RenderOptions.BitmapScalingMode="HighQuality"/>
+              <Border BorderBrush="#21073130" BorderThickness="1" CornerRadius="13"/>
+            </Grid>
+            <Grid Grid.Row="3">
+              <!-- 切换分组只浏览缩略图，点击作品后才应用，避免覆盖上次选择。 -->
+              <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                <TextBlock Text="点图即换" FontWeight="SemiBold" FontSize="14" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <Border Background="#E9EFEC" Padding="3" CornerRadius="10">
+                  <StackPanel Orientation="Horizontal">
+                    <Button Name="SnowTab" Content="雪山风光" Style="{StaticResource Mode}"/>
+                    <Button Name="BaseTab" Content="花境精选" Style="{StaticResource Mode}"/>
+                    <Button Name="PainterTab" Content="梵高作品" Style="{StaticResource Mode}"/>
+                  </StackPanel>
+                </Border>
+              </StackPanel>
+              <Button Name="Choose" HorizontalAlignment="Right" VerticalAlignment="Center" Content="＋  选择本地图片" Foreground="#0C706A" FontSize="13" Padding="8,4"/>
+            </Grid>
+            <Grid Name="Thumbs" Grid.Row="4"/>
+            <Grid Name="Paintings" Grid.Row="4" Visibility="Collapsed"/>
+            <Grid Name="Mountains" Grid.Row="4" Visibility="Collapsed"/>
+          </Grid>
+          <!-- 右栏设置的数值直接对应叠加层的渲染参数。 -->
+          <Border Grid.Column="2" CornerRadius="14" BorderThickness="1" BorderBrush="#DFE7E4" Background="White" Padding="21,15">
+            <StackPanel>
+              <Grid Height="30">
+                <TextBlock Name="PageHeading" Text="显示效果" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Button Name="Default" HorizontalAlignment="Right" Content="重置参数" Padding="5,3" FontSize="12" Foreground="#0C706A" />
+              </Grid>
+              <!-- 极简分层只显示说明。普通透明叠加保留原来的全区清晰开关。 -->
+              <Grid Margin="0,8,0,0" Height="40">
+                <StackPanel HorizontalAlignment="Left">
+                  <TextBlock Name="ClearLabel" HorizontalAlignment="Left" Text="全区清晰" FontWeight="SemiBold"/>
+                  <TextBlock Name="ClearNote" Text="保护侧栏、正文、代码和工具栏" FontSize="12" Foreground="#526E6A" Margin="0,3,0,0"/>
+                </StackPanel>
+                <CheckBox Name="ClearMode" Style="{StaticResource Switch}" HorizontalAlignment="Right" AutomationProperties.Name="全区清晰"/>
+                <Button Name="LayerHelp" Content="说明" HorizontalAlignment="Right" Visibility="Collapsed" VerticalAlignment="Top" FontSize="12" Padding="6,0" Foreground="#0C706A"/>
+              </Grid>
+              <Grid Name="StrengthRow" Margin="0,8,0,2">
+                <!-- 直接标注可选范围，右侧的实时数值仍沿用旧版偏好。 -->
+                <StackPanel Orientation="Horizontal">
+                  <TextBlock Name="StrengthLabel" Text="壁纸浓度"/>
+                  <TextBlock Text="1% – 100%" FontFamily="Times New Roman" FontSize="13" Foreground="#647875" Margin="10,0,0,0" VerticalAlignment="Center"/>
+                </StackPanel>
+                <TextBlock Name="StrengthText" Style="{StaticResource Value}"/>
+              </Grid>
+              <Slider Name="Strength" AutomationProperties.Name="壁纸浓度" Maximum="100" Minimum="1"
+                      ToolTip="开启全区清晰后会保护文字和按钮。关闭时 100% 浓度可能遮住界面。"/>
+              <Grid Name="BlurRow" Margin="0,10,0,2">
+                <TextBlock Name="BlurLabel" Text="壁纸模糊"/>
+                <TextBlock Name="BlurText" Style="{StaticResource Value}"/>
+              </Grid>
+              <Slider Name="Blur" AutomationProperties.Name="壁纸模糊" Maximum="24"/>
+              <Grid Name="FocusRow" Margin="0,10,0,2">
+                <TextBlock Name="FocusLabel" Text="阅读区淡化"/>
+                <TextBlock Name="FocusText" Style="{StaticResource Value}"/>
+              </Grid>
+              <Slider Name="Focus" AutomationProperties.Name="阅读区淡化" Maximum="100"/>
+              <!-- 对比度只调整花境自己的壁纸颜色，不访问或识别应用内的任何文字。 -->
+              <Grid Name="ContrastRow" Height="32" Margin="0,3,0,0" ToolTip="减少壁纸对字色的干扰，不改动字体或字号。原样使用 1.4 的壁纸效果。">
+                <TextBlock Name="ToneLabel" Text="文字对比" VerticalAlignment="Center"/>
+                <Border Background="#E9EFEC" HorizontalAlignment="Right" Padding="3" CornerRadius="10">
+                  <StackPanel Orientation="Horizontal">
+                    <Button Name="Tone0" Content="原样" Style="{StaticResource Mode}" AutomationProperties.Name="文字对比原样"/>
+                    <Button Name="Tone1" Content="增强" Style="{StaticResource Mode}" AutomationProperties.Name="文字对比增强"/>
+                    <Button Name="Tone2" Content="更强" Style="{StaticResource Mode}" AutomationProperties.Name="文字对比更强"/>
+                  </StackPanel>
+                </Border>
+              </Grid>
+              <TextBlock Name="FocusNote" FontSize="12" Margin="0,3,0,0" Foreground="#526E6A" Text="文字不够清晰时，可调高阅读区淡化。"/>
+              <Border Height="1" Background="#E3EAE7" Margin="0,8,0,8"/>
+              <Grid>
+                <StackPanel>
+                  <TextBlock Name="NightLabel" Text="夜间自动减淡" />
+                  <TextBlock Name="NightHint" Text="22:00 – 07:00  降低 35% 浓度" Foreground="#647875" FontSize="12" Margin="0,6,0,0"/>
+                </StackPanel>
+                <CheckBox Name="Night" Style="{StaticResource Switch}" AutomationProperties.Name="夜间自动减淡" HorizontalAlignment="Right"/>
+              </Grid>
+              <Border Height="1" Background="#E3EAE7" Margin="0,9,0,9"/>
+              <Button Name="Native" Background="#EDF5F2" Foreground="#0A6B64" Height="40" Content="搭配 Codex 配色和字体   ›" />
+            </StackPanel>
+          </Border>
+        </Grid>
+        <!-- “透明启动”是一次性的手动操作。关闭、换图和显示设置面板都不会启动客户端。 -->
+        <Border Grid.Row="2" BorderThickness="0,1,0,0" BorderBrush="#DFE7E4" Padding="26,0">
+          <Grid>
+            <Grid.ColumnDefinitions><ColumnDefinition Width="*"/><ColumnDefinition Width="Auto"/></Grid.ColumnDefinitions>
+            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+              <Ellipse Name="StateDot" Fill="#18847B" Width="8" Height="8" Margin="0,0,9,0"/>
+              <TextBlock Name="Status" MaxWidth="447" TextWrapping="Wrap" FontSize="13" Foreground="#456460" VerticalAlignment="Center" Text="普通叠加 · 透明模式需单独启动"/>
+            </StackPanel>
+            <StackPanel Grid.Column="1" Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+              <Button Name="Quit" Content="退出花境" Margin="0,0,9,0" Height="38"/>
+              <Button Name="Done" Content="收起到托盘" Background="#E9F1EE" Foreground="#225D58" Height="40" Padding="15,0" Margin="0,0,12,0"/>
+              <Button Name="TransparentStart" Height="41" Background="#0C6B63" Foreground="White" Padding="18,0"
+                      AutomationProperties.Name="透明启动" ToolTip="完全退出 Codex 后，手动点击一次，以壁纸置底和玻璃面板启动。不会双开。">
+                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                  <Path Data="M0,5 L9,0 18,5 9,10 Z M0,9 L9,14 18,9 M0,13 L9,18 18,13" VerticalAlignment="Center" Stroke="White" StrokeLineJoin="Round" StrokeThickness="1.4" Margin="0,0,8,0"/>
+                  <TextBlock Name="StartLabel" Text="透明启动" FontSize="15" FontWeight="SemiBold" Foreground="White"/>
+                </StackPanel>
+              </Button>
+            </StackPanel>
+          </Grid>
+        </Border>
+        <!-- 普通客户端仍在运行时只显示说明，不保留请求、不轮询等待退出。 -->
+        <Grid Name="GlassNotice" Grid.RowSpan="3" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+          <Border Background="#6608161C" CornerRadius="16"/>
+          <Border Background="White" CornerRadius="16" Width="446" Padding="28,25" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <StackPanel>
+              <TextBlock Name="GlassNoticeTitle" Text="请先完全退出 Codex" FontSize="20" FontWeight="SemiBold" Foreground="#173B39"/>
+              <TextBlock Name="GlassNoticeBody" TextWrapping="Wrap" LineHeight="24" Margin="0,14,0,0" Foreground="#284847"/>
+              <TextBlock Name="GlassNoticeNote" TextWrapping="Wrap" LineHeight="22" FontSize="13" Foreground="#4D6D68" Margin="0,10,0,19"/>
+              <Button Name="GlassNoticeOK" Content="知道了" Background="#0C6B63" Foreground="White" Height="38" Width="94" HorizontalAlignment="Right"/>
+            </StackPanel>
+          </Border>
+        </Grid>
+        <!-- 原生配色通过手工导入使用，避免直接修改用户配置或其他设备的主题。 -->
+        <Grid Name="Dialog" Grid.RowSpan="3" Visibility="Collapsed">
+          <Border Background="#550B2020" CornerRadius="16"/>
+          <Border Background="White" CornerRadius="16" Width="448" Padding="28,24" VerticalAlignment="Center" HorizontalAlignment="Center">
+            <StackPanel>
+              <TextBlock Text="搭配原生主题" FontWeight="SemiBold" FontSize="19" />
+              <TextBlock Name="PairName" Margin="0,10,0,16" Foreground="#456561" TextWrapping="Wrap"/>
+              <CheckBox Name="Serif" VerticalContentAlignment="Center" Content="  正文使用宋体和 Times New Roman" Margin="0,0,0,16" Cursor="Hand"/>
+              <TextBlock Text="请先在 Codex「设置」的「外观」中复制并保存原主题。再从下方复制配色，在相应的浅色或深色主题中选择「导入主题」。" LineHeight="23" TextWrapping="Wrap" />
+              <TextBlock Text="导入会替换该模式的配色及字体设置，代码配色使用 Codex 默认值。强调色可能跨设备同步。退出花境后，已导入的主题仍然保留。" Foreground="#637572" Margin="0,12,0,14" FontSize="13" LineHeight="21" TextWrapping="Wrap"/>
+              <TextBlock Name="CopyStatus" Foreground="#0A6B64" FontSize="13" Height="24" />
+              <Grid Margin="0,8,0,0">
+                <Button Name="Back" Content="返回" HorizontalAlignment="Left" Width="66" />
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right">
+                  <Button Name="CopyLight" Background="#E6F2F0" Content="复制浅色主题" Padding="14,9" />
+                  <Button Name="CopyDark" Content="复制深色主题" Background="#15363B" Foreground="White" Padding="14,9" Margin="10,0,0,0"/>
+                </StackPanel>
+              </Grid>
+            </StackPanel>
+          </Border>
+        </Grid>
+      </Grid>
+    </Grid>
+  </Viewbox>
+</Window>

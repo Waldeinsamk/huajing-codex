@@ -1,0 +1,225 @@
+<!DOCTYPE html>
+<html data-codex-window-type="electron" data-codex-os="win32" data-theme="light" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>花境 2.5 · 滚动与文字预览</title>
+<!-- 这些固定样例用于检查 CSS 的命中与布局，不加载实际应用或任何会话。 -->
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;font:16px "Times New Roman",SimSun,serif}
+[data-app-shell-frame]{display:flex;height:100%;background:#f5f3ee;}
+[data-app-shell-workspace]{display:flex;position:relative;width:100%;background:white;}
+.app-shell-left-panel{width:204px;padding:21px 16px;line-height:1.8;background:#dedede;font-size:15px}
+[data-sidebar-navigation-root]{background:#fff;}
+main{flex:1;min-width:0;display:flex;flex-direction:column;background:white}
+[data-app-shell-header-toolbar]{height:48px;border-bottom:1px solid var(--hj-line);display:flex;align-items:center;justify-content:space-between;padding:0 14px;background:#fafafa}
+button{color:inherit;background:transparent;cursor:pointer;font:inherit;padding:6px 12px;border:0;border-radius:9px}button:hover,button[aria-current=true]{background:#64aaac50}
+[data-app-shell-main-pane]{display:flex;flex-direction:column;justify-content:center;flex:1;gap:20px;align-items:center;background:white;min-width:0}
+[data-app-action-sidebar-thread-row]{padding:5px;margin-bottom:4px;border-radius:7px}
+small,.muted{color:var(--color-text-secondary)}
+h1{font-size:29px;margin:0;}h2{margin:0 0 23px}
+form{width:min(640px,89%)}
+[data-composer-surface-variant]{border-radius:24px;padding:17px 16px 12px;background:white;line-height:1.5}
+.ProseMirror{height:46px;outline-offset:2px;}
+[data-composer-trailing-controls]{display:flex;align-items:center;justify-content:space-between;font-size:14px}
+[data-composer-trailing-controls] button{background:#8fd6be;color:#09242d;font:18px sans-serif;border-radius:100%}
+#read,#code{width:min(730px,84%);line-height:1.85}
+pre{border-radius:14px;padding:22px;white-space:pre-wrap;font-size:16px;margin:10px 0}
+#options{display:flex;gap:4px}
+/* 复现宿主为浅色时的三处冲突。样例不引用真实工作区、文件或聊天。 */
+#contrast{width:min(640px,89%);line-height:1.65;min-width:0}
+#contrast h2{font-size:23px;margin:0 0 8px}
+#contrast p{margin:0 0 12px}
+[data-user-message-bubble]{background:#2b455b;border-radius:17px;padding:13px 16px;margin:10px 0 22px auto;width:92%;--text-selection-color:#c5d4e4}
+::selection{background-color:#b1b0b4;color:var(--text-selection-color,#c5d4e4)}
+#sampleLine{user-select:text;cursor:text}
+/* 保持整卡透明点击层、按钮文字的内层标签与原生禁用状态。 */
+[class~="group/turn-diff-header"]{position:relative;display:flex;align-items:center;gap:8px;flex-wrap:wrap;padding:12px 13px;background:var(--hj-page);border:1px solid var(--hj-line);border-radius:13px}
+.absolute{position:absolute;inset:0;background:transparent}
+.file{font-weight:bold;position:relative;pointer-events:none;min-width:138px}
+.delta{font-family:"Times New Roman",SimSun;font-weight:normal;font-size:15px;display:grid}
+.delta>*{grid-column:1;grid-row:1}
+.add{color:#00b568}.del{color:#f65959}
+.ms-auto{margin-left:auto;display:flex;align-items:center;position:relative;gap:8px;font-size:15px}
+.ms-auto button{padding:6px 12px}
+.ms-auto button:disabled{color:#eaeef5;opacity:.4;cursor:default}
+.ms-auto #view{background:#efece7;color:white;border:1px solid #eee9e5}
+.ms-auto #view span{color:#f4f8ff}
+.invisible{visibility:hidden}
+[class~="group/turn-diff-header"]:is(:hover,:focus-within) .invisible{visibility:visible}
+[class~="group/turn-diff-header"]:is(:hover,:focus-within) .numbers{visibility:hidden}
+#example{font-size:14px;padding:9px 12px;border-radius:9px;background:var(--hj-code);margin-top:6px}
+/* 测试白底工具行、嵌套文字、内联背景以及半透明输入提示。 */
+[data-composer-rail]{margin:0 13px;font-size:15px;overflow:hidden;border-radius:16px 16px 0 0}
+[data-composer-utility-rail]{padding:4px 6px;background:#eeebe7}
+[data-composer-utility-bar-scroll-area]{display:flex;align-items:center;gap:5px}
+[data-composer-navigation-target]{background:transparent;color:#f4f8ff;padding:7px 10px;display:flex;gap:7px;align-items:center}
+[data-composer-navigation-target] svg{width:17px;fill:none;stroke:currentColor;stroke-width:1.65}
+.ComposerDropdownLabelValue-sample{color:#cfdeee}
+.ProseMirror .cumberbatch-content{opacity:var(--composer-editor-placeholder-opacity,.5)}
+@media(max-width:940px){.app-shell-left-panel{width:140px}}
+@media(max-width:730px){.app-shell-left-panel,[data-app-shell-header-toolbar]>span{display:none}#contrast,form{width:92%}#options{gap:0}[data-app-shell-header-toolbar]{padding:0 5px}}
+@media(max-height:670px){[data-app-shell-main-pane]{gap:10px}#contrast h2{font-size:19px}#contrast p{margin-bottom:4px}[data-user-message-bubble]{margin-bottom:10px}.ProseMirror{height:34px}}
+@media(max-height:545px){[data-app-shell-main-pane]{justify-content:flex-start;padding:15px 0;overflow:auto}}
+@media(max-width:780px){.app-shell-left-panel{width:105px;padding-left:8px;padding-right:3px}button{padding-inline:6px}body{font-size:14px}}
+/* 长对话独立滚动，固定输入框保持在消息上方。切换明暗时同一段消息保持原位。 */
+[data-app-shell-header-toolbar]{gap:10px;flex-shrink:0}
+#options,.switches{display:flex;align-items:center;white-space:nowrap}
+#options{overflow-x:auto}
+.switches{gap:6px}
+.messages-scroll{padding:16px 20px}
+#stage[data-long]{min-height:0;position:relative;overflow:hidden;padding:0}
+#stage[data-long] form{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:1}
+#feed{position:absolute;inset:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-gutter:stable;padding:32px 0 196px}
+#feed>article{width:min(670px,87%);margin:0 auto 38px;line-height:1.8;padding:10px 14px}
+#feed>article h2{font-size:20px;margin:0 0 6px}
+#feed>article p{margin:6px 0}
+#feed>article small{font-variant-numeric:tabular-nums;letter-spacing:.05em}
+#feed>article pre{margin:10px 0 0;padding:15px;line-height:1.6;font:15px/1.7 "Times New Roman",SimSun,serif}
+@media(max-width:1100px){[data-app-shell-header-toolbar]>span{display:none}[data-app-shell-header-toolbar]{padding-inline:8px}[data-app-shell-header-toolbar] button{padding-inline:7px}}
+@media(max-width:640px){[data-app-shell-header-toolbar]{flex-wrap:wrap;height:auto;gap:4px;justify-content:center;padding-block:5px}#feed>article{width:84%}}
+</style>
+<link rel="stylesheet" href="night.css" id="art">
+</head>
+<body>
+  <div data-app-shell-frame="true" data-app-shell-page-surface="true">
+    <div data-app-shell-workspace>
+      <aside class="app-shell-left-panel">
+        <h2>Codex</h2>
+        <section data-sidebar-navigation-root>
+          <div>＋ 新对话</div>
+          <p class="muted">项目</p>
+          <div data-app-action-sidebar-thread-row>文献阅读</div><div data-app-action-sidebar-thread-row>数据分析</div>
+          <p class="muted">最近</p>
+          <div data-app-action-sidebar-thread-row data-app-action-sidebar-thread-selected="true">冬夜观测笔记</div>
+          <div data-app-action-sidebar-thread-row>绘图脚本</div>
+        </section>
+      </aside>
+      <main data-app-shell-main-surface="default">
+        <header data-app-shell-header-toolbar><span>花境 2.5　·　固定样例</span>
+          <div id="options"><button id="long">长对话</button><button id="home" aria-current="true">首页</button><button id="reader">阅读</button><button id="editor">代码</button><button id="colors">文字与按钮</button></div>
+          <div class="switches"><button id="theme">切换明暗</button></div>
+        </header>
+        <div data-app-shell-main-pane="true" id="stage">
+          <div id="feed" hidden class="thread-scroll-container" tabindex="0" aria-label="120 条本地示例，可上下滚动"></div>
+          <h1 id="welcome">我们要做什么？</h1>
+          <div id="read" class="messages-scroll" hidden>
+            <article class="markdown"><h2>冬夜，湖面上的第二条极光</h2>
+            <p>我们把三脚架架在湖边，等云从山脊上散开。起初，天空只有一小段很淡的绿。过了几分钟，光带的一端越过雪峰，另一端落在远处的山谷里。</p>
+            <p>风停了，湖面慢慢平下来，水里也出现了一条极光。直到这时，我才把镜头往下移了一点，让倒影也留在画面里。</p></article>
+          </div>
+          <div id="code" class="messages-scroll" hidden>
+            <div class="markdown"><span>workspace.css</span>
+            <pre><code><span class="hljs-comment">/* 文字后方保留深色衬底 */</span>
+<span class="hljs-keyword">.reading</span> {
+    background: <span class="hljs-string">rgb(10 20 36 / 78%)</span>;
+    line-height: <span class="hljs-number">1.86</span>;
+}</code></pre>
+            <span class="muted">工作区配色样例</span></div>
+          </div>
+          <!-- 手动拖选与悬停均由浏览器原生处理。查看变更仅展开一段固定文字。 -->
+          <div id="contrast" class="messages-scroll" hidden>
+            <h2>试试选中文字</h2>
+            <p class="muted">在气泡里按住鼠标左键拖选。点「查看变更」可展开示例。</p>
+            <div data-user-message-bubble><span id="sampleLine">雪峰映在湖面上，<strong>极光</strong>沿着山脊向远处延伸。<br>拖过这一行，看看选中的文字是否清楚。</span></div>
+            <div class="group/turn-diff-header relative flex">
+              <button type="button" id="wholeCard" aria-label="查看示例文件" class="absolute inset-0"></button>
+              <div class="file">已编辑 观测笔记.md
+                <div class="delta"><span class="numbers"><span class="add">+12</span>　<span class="del">−7</span></span><span class="invisible group-hover/turn-diff-header:visible">查看变更 ↗</span></div>
+              </div>
+              <div class="relative ms-auto me-[var(--resource-card-row-padding-x)]">
+                <button type="button" id="undo" disabled>撤销 ↶</button>
+                <button type="button" id="view" class="border-button-outline" aria-expanded="false" aria-controls="example"><span>查看变更</span></button>
+              </div>
+            </div>
+            <div id="example" hidden>示例变更　＋　把拍摄地点补充为「雪山北侧的湖边」。</div>
+          </div>
+          <form data-thread-find-composer="true" onsubmit="return false">
+            <div data-codex-composer-root>
+              <div id="rail" data-composer-rail data-composer-rail-placement="above" hidden>
+                <div data-composer-rail-item="present" data-composer-utility-rail class="bg-background-composer-action-bar" style="background-color:#edeae6">
+                  <div data-composer-utility-bar-scroll-area>
+                    <button id="machine" type="button" data-composer-navigation-target="run-location"><svg aria-hidden="true" viewBox="0 0 24 24"><rect x="4" y="4" width="16" height="12" rx="1.5"/><path d="M2 19h20"/></svg><span>此计算机</span></button>
+                    <button id="project" type="button" data-composer-navigation-target="workspace-project"><svg aria-hidden="true" viewBox="0 0 24 24"><path d="M3 5h7l2 2h9v12H3zM3 10h18"/></svg><span class="ComposerDropdownLabelValue-sample">选择项目</span></button>
+                  </div>
+                </div>
+              </div>
+              <div data-composer-surface-variant="default" data-composer-appearance="default">
+                <div data-composer-body><div class="ProseMirror" contenteditable="true" aria-label="本地试字区域"><span data-cumberbatch><span class="cumberbatch-content">输入你的问题</span></span></div></div>
+                <div data-composer-trailing-controls><span>＋　工作区</span><button type="button" aria-label="仅示例">↑</button></div>
+              </div>
+            </div>
+          </form>
+        </div>
+      </main>
+    </div>
+  </div>
+<script>
+  // 仅切换本地样例。程序提交到正式客户端的 CSS 中不含脚本。
+  const component=id=>document.getElementById(id);
+  // 内容均来自此文件。只在切换到长对话时挂载固定记录，不监听鼠标、不读取真实会话。
+  const tabs=['home','reader','editor','colors','long'];
+  const feed=component('feed');
+  const notes=[
+    ['第一次架起三脚架','沿湖向东走，岸边有一小片平地，刚好能把雪山和倒影一起放进画面。'],
+    ['天光还没有退尽','雪峰的轮廓很清楚，山谷已经暗下来。调整相机方向，把天空留给刚出现的光带。'],
+    ['一道薄绿越过山脊','风停了几分钟，湖面渐渐平静。极光的一端在雪山后消失，另一端在水里缓慢展开。'],
+    ['把视线放低','镜头下移一些，湖里的光带终于完整了。保留一块近处的石头，画面就有了尺度。'],
+    ['回到营地','沿着白天留下的脚印返回。山谷背风，头顶还有一小段极光，颜色比湖边淡了许多。']
+  ];
+  function showLong(enabled){
+    component('stage').toggleAttribute('data-long',enabled);
+    feed.hidden=!enabled;
+    feed.replaceChildren();
+    if(!enabled)return;
+    const batch=document.createDocumentFragment();
+    for(let i=0;i<120;i++){
+      const item=document.createElement('article');
+      item.setAttribute('data-octane-turn','');
+      item.className='markdown';
+      const [title,body]=notes[i%notes.length];
+      const label=document.createElement('small');
+      label.textContent='冬夜观测笔记　'+String(i+1).padStart(3,'0')+' / 120';
+      const heading=document.createElement('h2');
+      heading.textContent=i===0?'试试上下滚动':title;
+      const text=document.createElement('p');
+      text.textContent=i===0?'这里有 120 条固定样例，共用一层阅读底色。可以上下滑动，也可以点击右上角切换明暗。':body;
+      item.append(label,heading,text);
+      if(i%4===2){
+        const pre=document.createElement('pre');
+        pre.textContent='/* 固定笔记示例，保留正文衬底 */\n.notes { background: rgb(10 20 36 / 78%); }';
+        item.append(pre);
+      }
+      batch.append(item);
+    }
+    feed.append(batch);
+  }
+  for(const id of tabs){
+    component(id).onclick=()=>{
+      for(const tab of tabs)component(tab).setAttribute('aria-current',tab===id?'true':'false');
+      component('welcome').hidden=id!=='home';
+      component('read').hidden=id!=='reader';component('code').hidden=id!=='editor';
+      component('read').toggleAttribute('data-octane-turn',id==='reader');
+      component('code').toggleAttribute('data-chatgpt-conversation-turn',id==='editor');
+      component('contrast').hidden=component('rail').hidden=id!=='colors';
+      component('contrast').toggleAttribute('data-octane-turn',id==='colors');
+      component('stage').querySelector('form').setAttribute('data-composer-placement',id==='home'?'home':'thread');
+      showLong(id==='long');
+    };
+  }
+  // 模拟摘要的两个入口，不读写真实文件。
+  component('wholeCard').onclick=component('view').onclick=()=>{
+    component('example').hidden=!component('example').hidden;
+    component('view').setAttribute('aria-expanded',String(!component('example').hidden));
+  };
+  // 只更换样例使用的样式，原生滚动位置与表单内容均不需要读写。
+  let dark=true;
+  function selectStyle(){
+    const key=dark?'night':'day';
+    const link=component('art');
+    if(link)link.setAttribute('href',key+'.css');
+    else for(const name of ['night','day']){
+      component(name).media=name===key?'all':'not all';
+    }
+  }
+  component('theme').onclick=()=>{dark=!dark;selectStyle();};
+  component('long').click();
+</script>
+</body></html>

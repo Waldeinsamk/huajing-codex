@@ -1,0 +1,518 @@
+// 单元测试与面板预览导出。只渲染内存中的 WPF 视觉树，不抓取用户桌面。
+using System;
+using System.IO;
+using System.Reflection;
+using System.Threading;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Controls;
+using System.Windows.Automation;
+using System.Web.Script.Serialization;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Drawing;
+using System.Security.Cryptography;
+
+namespace Huajing {
+    internal static class Verify {
+        // 断言在控制台输出失败原因，返回非零以阻止打包。
+        static int count;
+        static void Check(bool success,string message) {
+            if (!success) throw new Exception(message);
+            count++;
+        }
+        // 合成同一壁纸像素下的示例文字与底色，离线比较三个档位的相对亮度差异。
+        static double Linear(double channel) {
+            double s=channel/255.0;
+            return s<=0.04045 ? s/12.92 : Math.Pow((s+0.055)/1.055,2.4);
+        }
+        static double Luma(System.Drawing.Color tint,int rgb) {
+            double a=tint.A/255.0;
+            return 0.2126*Linear(tint.R*a+(1-a)*((rgb>>16)&255))+
+                0.7152*Linear(tint.G*a+(1-a)*((rgb>>8)&255))+
+                0.0722*Linear(tint.B*a+(1-a)*(rgb&255));
+        }
+        // 从编译后的样式提取最终色值，不在测试里重复写死色板。使用相对亮度核对每对前景和背景。
+        static double RoleLuma(string css,string role) {
+            string key="--hj-"+role+": #";
+            int start=css.IndexOf(key,StringComparison.Ordinal);
+            if(start<0)throw new InvalidDataException("Missing solid role: "+role);
+            int rgb=Convert.ToInt32(css.Substring(start+key.Length,6),16);
+            return Luma(System.Drawing.Color.Transparent,rgb);
+        }
+        static double RoleRatio(string css,string foreground,string background) {
+            double a=RoleLuma(css,foreground),b=RoleLuma(css,background);
+            return (Math.Max(a,b)+.05)/(Math.Min(a,b)+.05);
+        }
+        // 实际使用的项目栏、选区和操作按钮都应有独立的底色；禁用项仍有较弱但清楚的字色。
+        static void CheckControlContrast(string css,bool dark) {
+            Check(RoleRatio(css,"ink","control")>=7,"toolbar text");
+            Check(RoleRatio(css,"ink","hover")>=7,"toolbar hover");
+            Check(RoleRatio(css,"muted","control")>=4.5,"disabled undo");
+            Check(RoleRatio(css,"reverse","select")>=7,"selection");
+            Check(RoleRatio(css,"reverse","action")>=7,"view changes");
+            Check(RoleRatio(css,"reverse","action-hover")>=7,"hover view changes");
+            Check(RoleRatio(css,"select","control")>=3,"selection differs from surrounding area");
+            Check((RoleLuma(css,"select")>RoleLuma(css,"reverse"))==dark,"selection polarity");
+            Check(css.Contains("data-composer-utility-rail")&&css.Contains("data-composer-navigation-target=\"workspace-project\"")&&
+                css.Contains("data-composer-navigation-target=\"run-location\"")&&css.Contains("--composer-editor-placeholder-opacity: 1"),"composer match");
+            Check(css.Contains("::selection")&&css.Contains("background-color: var(--hj-select)")&&css.Contains("color: var(--hj-reverse)"),"selection pair");
+            Check(css.Contains("group/turn-diff-header")&&css.Contains(":not(.absolute)")&&css.Contains("var(--hj-action-hover)")&&css.Contains("var(--hj-muted)"),"file actions only");
+            Check(css.Contains("forced-colors: none")&&!css.Contains("user-select:")&&!css.Contains("pointer-events:")&&!css.Contains("visibility:"),"native interaction, forced colors");
+            Console.WriteLine("{0} ratios: toolbar {1:F2}, selection {2:F2}, review {3:F2}, disabled {4:F2}",dark?"dark":"light",
+                RoleRatio(css,"ink","control"),RoleRatio(css,"reverse","select"),RoleRatio(css,"reverse","action"),RoleRatio(css,"muted","control"));
+        }
+        // 从测试 CSS 里取出唯一的高清壁纸，检查没有重复传图。
+        static string ImageData(string css,string type) {
+            string prefix="data:image/"+type+";base64,";
+            int start=css.IndexOf(prefix,StringComparison.Ordinal);
+            if(start<0)throw new InvalidDataException("Missing "+type);
+            int end=css.IndexOf('"',start+prefix.Length);
+            Check(end>start && css.IndexOf(prefix,end,StringComparison.Ordinal)<0,"single "+type+" image");
+            return css.Substring(start+prefix.Length,end-start-prefix.Length);
+        }
+        // 明暗配色只有一张 JPEG。任何历史模糊参数、滤镜、卡片投影或逐消息容器样式都会触发失败。
+        static void CheckMinimal(LayerTheme maker,Options opt,string css) {
+            string jpeg=ImageData(css,"jpeg");
+            Check(css.IndexOf("url(",StringComparison.Ordinal)==css.LastIndexOf("url(",StringComparison.Ordinal),"one wallpaper only");
+            foreach(string effect in new[]{"data:image/png","--hj-frost","blur(","saturate(","gradient(","backdrop-filter: var",
+                "background-attachment:","will-change:","animation:","data-octane-turn","data-turn-group",
+                "data-virtualized-turn","data-chatgpt-conversation-turn",":where(*)","--hj-gutter"})
+                Check(!css.Contains(effect),"unexpected effect "+effect);
+            foreach(string line in css.Split('\n')) {
+                if(line.Contains("box-shadow:")||line.Contains("text-shadow:")||line.Contains("backdrop-filter:"))
+                    Check(line.Contains(": none"),"effect must be disabled");
+            }
+            using(var data=new MemoryStream(Convert.FromBase64String(jpeg)))
+            using(var image=new Bitmap(data)) {
+                Check(image.Width>0 && image.Height>0 && Math.Max(image.Width,image.Height)<=2560,"full wallpaper, bounded dimensions");
+                if(opt.Index==10)Check(image.Width>=1500,"Aurora resolution preserved");
+            }
+            // 验证阅读亮度与边距不触发图片改变，历史 Blur 值也不能重新启用玻璃。
+            opt.Blur=24;Check(css==maker.Style(opt,false,false),"ignore old blur");
+            opt.Blur=0;opt.Focus=90;opt.Anchor=0;
+            string left=maker.Style(opt,false,false);
+            Check(ImageData(left,"jpeg")==jpeg&&left.Contains("0% 49% / cover")&&left.Contains("--hj-page: rgba(var(--hj-ground),0.9)"),"same image for crop / paper");
+            opt.Anchor=50;opt.Focus=78;
+            Check(css==maker.Style(opt,false,false),"reversible");
+        }
+        // 测量使用固定的同底色样本，不采样桌面，不计入字体抗锯齿及不同位置的纹理差异。
+        static double Contrast(Bitmap overlay,int ink,int paper) {
+            var ratios=new List<double>();
+            for(int y=1;y<overlay.Height;y+=3) for(int x=1;x<overlay.Width;x+=3) {
+                var c=overlay.GetPixel(x,y);
+                double fg=Luma(c,ink),bg=Luma(c,paper);
+                ratios.Add((Math.Max(fg,bg)+0.05)/(Math.Min(fg,bg)+0.05));
+            }
+            ratios.Sort(); return ratios[ratios.Count/2];
+        }
+        // 导出实际 XAML 界面，不连接系统桌面，也不包含个人内容或活动窗口图像。
+        static void Export(Panel panel,string path) {
+            var root = panel.Find<Grid>("Bar");
+            FrameworkElement content = root;
+            while (VisualTreeHelper.GetParent(content) is FrameworkElement &&
+                   !(VisualTreeHelper.GetParent(content) is Viewbox)) {
+                if (content is Grid && content.Width == 932) break;
+                content = (FrameworkElement)VisualTreeHelper.GetParent(content);
+            }
+            content.Measure(new System.Windows.Size(932,678));
+            content.Arrange(new Rect(0,0,932,678));
+            content.UpdateLayout();
+            var target=new RenderTargetBitmap(1864,1356,192,192,PixelFormats.Pbgra32);
+            target.Render(content);
+            var encoder = new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(target));
+            using (Stream s=File.Create(path)) encoder.Save(s);
+        }
+        // 直接从固定的面板示例控件导出预览。只绘制工作区本身，不访问任何桌面窗口。
+        static void ExportControls(Panel panel,bool dark) {
+            var viewport=panel.Find<Grid>("SampleViewport");
+            var canvas=new DrawingVisual();
+            using(var pen=canvas.RenderOpen()) {
+                pen.DrawRectangle(new VisualBrush(viewport),null,new Rect(0,0,516,290));
+            }
+            var target=new RenderTargetBitmap(1032,580,192,192,PixelFormats.Pbgra32);
+            target.Render(canvas);
+            var encoder=new PngBitmapEncoder();
+            encoder.Frames.Add(BitmapFrame.Create(target));
+            using(Stream s=File.Create(dark?@"build\ControlsNight.png":@"build\ControlsDay.png"))encoder.Save(s);
+        }
+        // 检查明暗主题、字体、时间边界以及设置保存的往返一致性。
+        [STAThread]
+        static int Main(string[] args) {
+            try {
+                string file=Path.GetFullPath(@"build\verify.json");
+                var config=new Options { Night=true, Index=1, Strength=36, Focus=88, Blur=7 };
+                Check(config.Save(file),"Save");
+                var o=Options.Load(file);
+                Check(o.Night && o.Index==1 && o.Strength==36 && o.Focus==88 && o.Blur==7,"load");
+                // 验证旧版参数和新上限的读写，并确保其他选项不会随保存重置。
+                foreach(int strength in new[]{1,29,45,46,75,99,100}) {
+                    config.Strength=strength;
+                    Check(config.Save(file),"save strength");
+                    var loaded=Options.Load(file);
+                    Check(loaded.Strength==strength && loaded.Focus==88 && loaded.Index==1 && loaded.Night,"load strength");
+                }
+                Check(o.NightAt(new DateTime(2025,1,1,22,0,0)) && o.NightAt(new DateTime(2025,1,1,6,59,59)) &&
+                      !o.NightAt(new DateTime(2025,1,1,7,0,0)) && !o.NightAt(new DateTime(2025,1,1,21,59,59)),"night");
+                File.WriteAllText(file,"{\"Strength\":999}");
+                Check(Options.Load(file).Strength==29,"bad value");
+                // 在最大浓度下确认外侧不透明，中央与夜间淡化仍按设定生效。
+                using(var sample=new Art(0,""))
+                using(var full=sample.Render(640,360,100,0,68,false))
+                using(var night=sample.Render(640,360,100,0,68,true)) {
+                    Check(full.GetPixel(4,4).A==255,"maximum opacity");
+                    Check(full.GetPixel(320,180).A>=80 && full.GetPixel(320,180).A<=83,"maximum focus");
+                    Check(night.GetPixel(4,4).A>=164 && night.GetPixel(4,4).A<=167,"maximum night");
+                }
+                File.WriteAllText(file,"foo");
+                Check(Options.Load(file).Index==0,"bad data");
+                // 保护模式保持每一个像素可透视，覆盖顶部、侧栏、输入区、代码区域和中央。
+                using(var painting=new Art(6,"")) {
+                    foreach(bool dark in new[]{false,true}) foreach(bool reduced in new[]{false,true}){
+                        int cap=dark ? 71 : 84;
+                        using(var result=Clarity.Render(painting,400,244,100,0,68,reduced,dark)) {
+                            int hi=0,lo=255;
+                            for(int y=0;y<result.Height;y++) for(int x=0;x<result.Width;x++) {
+                                int a=result.GetPixel(x,y).A;
+                                hi=Math.Max(hi,a);lo=Math.Min(lo,a);
+                            }
+                            Check(hi<=cap && lo<hi && hi>0,"workspace alpha");
+                            Check(reduced ? hi<cap : hi==cap, "dark and day limits");
+                        }
+                    }
+                }
+                var json=new JavaScriptSerializer();
+                // 在全部内置图的明暗模式中确认叠加比例单调下降，主要与次要示例文字的对比度均提高。
+                for(int id=0;id<Art.Count;id++){
+                    if(id==Art.Local) continue;
+                    using(var painting=new Art(id,"")) foreach(bool dark in new[]{false,true}){
+                        int paper=dark?0x181818:0xF5F3EE, ink=dark?0xFFFFFF:0x1D1B16, secondary=dark?0xACACAC:0x605F5C;
+                        using(var original=Clarity.Render(painting,320,242,100,0,0,false,dark,0))
+                        using(var medium=Clarity.Render(painting,320,242,100,0,0,false,dark,1))
+                        using(var high=Clarity.Render(painting,320,242,100,0,0,false,dark,2)) {
+                            double a=Contrast(original,ink,paper),b=Contrast(medium,ink,paper),c=Contrast(high,ink,paper);
+                            Check(b>a && c>=b,"text contrast "+id+" "+dark);
+                            Check(Contrast(medium,secondary,paper)>Contrast(original,secondary,paper),"secondary "+id);
+                            bool monotone=true;
+                            for(int y=0;y<242;y+=7)for(int x=0;x<320;x+=7)
+                                if (medium.GetPixel(x,y).A>original.GetPixel(x,y).A || high.GetPixel(x,y).A>medium.GetPixel(x,y).A)monotone=false;
+                            Check(monotone,"preserve foreground");
+                            if(id==6 && !dark) Console.WriteLine("Light Starry: original={0:F2}, enhanced={1:F2}, black ink enhanced={2:F2}, strong={3:F2}",a,b,Contrast(medium,0,paper),c);
+                        }
+                    }
+                }
+                for(int n=0;n<Art.Count;n++) foreach (var dark in new[]{false,true}) foreach (var serif in new[]{false,true}) {
+                    string raw=Palette.Theme(n,dark,serif);
+                    var theme=json.Deserialize<Dictionary<string,object>>(raw.Substring("codex-theme-v1:".Length));
+                    Check(theme["variant"].ToString()==(dark?"dark":"light") && raw.Contains("SimSun")==serif,"palette");
+                }
+                // 检查实际安装路径和排除命令行工具，确保不会覆盖任意同名进程。
+                const string prefix=@"C:\Program Files\WindowsApps\OpenAI.Codex_26.1218.6710.0_x64__2p2nqsd0c76g0\app\";
+                Check(Overlay.IsCodexPath(prefix+"ChatGPT.exe"),"installed");
+                Check(!Overlay.IsCodexPath(prefix+@"resources\codex.exe") && !Overlay.IsCodexPath(@"D:\ChatGPT.exe"),"unrelated");
+                for (int n=0; n<Art.Count; n++) {
+                    // 自定义槽位单独由本地图片解码，读取结果和内置图统一检查。
+                    using (var art=new Art(n,Path.GetFullPath(@"art\Blossom.png")))
+                    using (var day=art.Render(960,540,29,0,68,false))
+                    using (var dim=art.Render(960,540,29,14,68,true)) {
+                        int rim=day.GetPixel(2,2).A, center=day.GetPixel(550,310).A;
+                        Check(rim>=72 && rim<=76 && center>=21 && center<=26,"alpha");
+                        Check(dim.GetPixel(2,2).A<rim && dim.GetPixel(550,310).A<center,"dim");
+                    }
+                }
+                // 预览和控件事件在独立测试设置中运行，不覆盖实际用户偏好。
+                var app=new Application();
+                Check(new Options().Save(file),"reset");
+                using (var e1=new EventWaitHandle(false,EventResetMode.ManualReset))
+                using (var e2=new EventWaitHandle(false,EventResetMode.ManualReset))
+                using (var panel=new Panel(e1,e2,file)) {
+                    Export(panel,@"build\Panel.png");
+                    var tiles=panel.Find<Grid>("Thumbs");
+                    Check(tiles.Children.Count==5,"library");
+                    foreach(Button button in tiles.Children) {
+                        var stack=(StackPanel)button.Content;
+                        var label=(TextBlock)stack.Children[1];
+                        Check(label.ActualHeight>=13 && stack.ActualHeight>=72,"tile cut");
+                        if (button != tiles.Children[4]) button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    }
+                    // 验证新旧图库切换不替换当前壁纸，作品预览保持正确的构图与题名。
+                    panel.Find<Button>("PainterTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var vg=panel.Find<Grid>("Paintings");
+                    Check(vg.Children.Count==5 && vg.Visibility==Visibility.Visible && tiles.Visibility==Visibility.Collapsed,"painting gallery");
+                    Check(panel.Find<TextBlock>("ArtName").Text=="青绿千里","browse only");
+                    panel.Find<Button>("ModeRaw").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var titles=new string[] {"盛开的杏花","星月夜","麦田与丝柏","鸢尾花","罗讷河上的星夜"};
+                    for(int k=0;k<5;k++){
+                        var tile=(Button)vg.Children[k];
+                        tile.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        var image=panel.Find<System.Windows.Controls.Image>("Preview");
+                        Check(panel.Find<TextBlock>("ArtName").Text==titles[k],"title");
+                        Check(image.Stretch==Stretch.Uniform && image.Source.Width/image.Source.Height<1.33,"raw view");
+                        Check(panel.Find<TextBlock>("ArtMeta").Text.Contains("博物馆"),"museum");
+                        // 通过本地保存入口完成写入后再导出预览，避免显示瞬时的保存提示。
+                        if (k==0 || k==1) {
+                            panel.Find<Button>("Done").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                            Export(panel,k==0?@"build\Collection.png":@"build\Starry.png");
+                        }
+                        Check(((StackPanel)tile.Content).ActualHeight>=72,"gallery layout");
+                        Check(panel.Find<TextBlock>("ArtMeta").ActualWidth+panel.Find<TextBlock>("ArtName").ActualWidth<337,"heading width");
+                    }
+                    panel.Find<Button>("ModeDark").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(panel.Find<System.Windows.Controls.Image>("Preview").Stretch==Stretch.Fill,"wallpaper preview");
+                    panel.Find<Button>("BaseTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(tiles.Visibility==Visibility.Visible && vg.Visibility==Visibility.Collapsed,"back");
+                    // 检查面板滑块真实可达上下界，避免只改标签但未改变设置范围。
+                    var strengthControl=panel.Find<Slider>("Strength");
+                    Check(strengthControl.Minimum==1 && strengthControl.Maximum==100,"slider range");
+                    strengthControl.Value=100;
+                    Check(panel.Find<TextBlock>("StrengthText").Text=="100%","slider ceiling");
+                    strengthControl.Value=1;
+                    Check(panel.Find<TextBlock>("StrengthText").Text=="1%","slider minimum");
+                    panel.Find<Slider>("Strength").Value=41;
+                    panel.Find<Slider>("Blur").Value=13;
+                    panel.Find<Slider>("Focus").Value=77;
+                    Check(panel.Find<TextBlock>("StrengthText").Text=="41%" && panel.Find<TextBlock>("BlurText").Text=="13"
+                            && panel.Find<TextBlock>("FocusText").Text=="77%","sliders");
+                    panel.Find<Button>("Default").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(panel.Find<Slider>("Strength").Value==29 && panel.Find<Slider>("Blur").Value==0 &&
+                          panel.Find<Slider>("Focus").Value==68,"reset sliders");
+                    panel.Find<Button>("Native").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(panel.Find<Grid>("Dialog").Visibility==Visibility.Visible,"dialog");
+                    panel.Find<Button>("Back").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(panel.Find<Grid>("Dialog").Visibility==Visibility.Collapsed,"close dialog");
+                }
+                Check(Options.Load(file).Index==9,"save selection");
+                // 从磁盘重新加载最后一张作品，确保再次启动后自动显示正确分组。
+                using (var e1=new EventWaitHandle(false,EventResetMode.ManualReset))
+                using (var e2=new EventWaitHandle(false,EventResetMode.ManualReset))
+                using (var panel=new Panel(e1,e2,file)) {
+                    Check(panel.Find<Grid>("Paintings").Visibility==Visibility.Visible &&
+                            panel.Find<TextBlock>("ArtName").Text=="罗讷河上的星夜","restore painting");
+                }
+                // 用独立的满档示例导出设置面板，不访问实际聊天窗口。
+                File.WriteAllText(file,"{\"Strength\":45,\"Focus\":68,\"Enabled\":true,\"Index\":6,\"Blur\":0}");
+                var upgraded=Options.Load(file);
+                Check(upgraded.TextContrast==1,"contrast migration");
+                Check(!upgraded.Clear && upgraded.Level==45 && upgraded.Fade==68,"old mode preserved");
+                upgraded.Clear=true;
+                Check(upgraded.Level==100 && upgraded.Fade==0,"upgrade preset");
+                Check(upgraded.Save(file),"example preset");
+                using (var e1=new EventWaitHandle(false,EventResetMode.ManualReset))
+                using (var e2=new EventWaitHandle(false,EventResetMode.ManualReset))
+                using (var panel=new Panel(e1,e2,file)) {
+                    Check(panel.Find<TextBlock>("StrengthText").Text=="100%" &&
+                        panel.Find<TextBlock>("FocusText").Text=="0%","read new range in panel");
+                    Check(panel.Find<CheckBox>("ClearMode").IsChecked==true,"restore clarity");
+                    Export(panel,@"build\StarryPreview.png");
+                    var pair=panel.Find<Button>("Native");
+                    var card=(FrameworkElement)((FrameworkElement)pair.Parent).Parent;
+                    Check(pair.TranslatePoint(new System.Windows.Point(0,pair.ActualHeight),card).Y<=card.ActualHeight-3,"settings within card");
+                    Check(pair.TranslatePoint(new System.Windows.Point(0,pair.ActualHeight),(FrameworkElement)pair.Parent).Y<=((FrameworkElement)pair.Parent).ActualHeight,"no settings clipping");
+                    Check(panel.Find<Grid>("ContrastRow").Visibility==Visibility.Visible,"contrast choices");
+                    panel.Find<Button>("Tone2").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(panel.Find<TextBlock>("FocusNote").Text.Contains("小字"),"change contrast");
+                    // 反复切换入口。普通模式仍要记住早先的 45% 和 68%。
+                    var toggle=panel.Find<CheckBox>("ClearMode");
+                    toggle.IsChecked=false; toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                    Check(panel.Find<Grid>("ContrastRow").Visibility==Visibility.Collapsed,"ordinary mode unaffected");
+                    Check(panel.Find<Slider>("Strength").Value==45 && panel.Find<Slider>("Focus").Value==68,"original values restored");
+                    toggle.IsChecked=true; toggle.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                    Check(panel.Find<Slider>("Strength").Value==100 && panel.Find<Slider>("Focus").Value==0,"clarity values restored");
+                    panel.Find<Slider>("Strength").Value=89;
+                    panel.Find<Slider>("Focus").Value=31;
+                }
+                var saved=Options.Load(file);
+                Check(saved.TextContrast==2,"remember strong contrast");
+                saved.TextContrast=0;
+                Check(saved.Save(file) && Options.Load(file).TextContrast==0,"zero contrast stays zero");
+                Check(saved.Clear && saved.Level==89 && saved.Fade==31 && saved.Strength==45 && saved.Focus==68,"independent settings");
+                // 检查匿名通道作用域。只允许本程序启动的本地工作区，不向外部标签、预热页或登录页应用。
+                Check(StyleChannel.IsWorkspace("app://-/index.html?restoreLastRoute=1"),"app origin");
+                foreach (string disallowed in new[]{"https://chatgpt.com/","app://fs/private.png","app://-/graphics-prewarmer.html","app://-/login","app://-@example.org/","file:///test","about:blank","app://-/detached-window.html"})
+                    Check(!StyleChannel.IsWorkspace(disallowed),"reject external");
+                var layerPath=Options.LayerPath(file);
+                // 各版旧设置都迁移到同一静态样式，普通模式的模糊仍独立保存。
+                foreach(var flag in new[]{"",",\"SmoothScroll\":true",",\"SmoothScroll\":false"}) {
+                    File.WriteAllText(layerPath,"{\"Enabled\":true,\"Index\":10,\"Dark\":true,\"Strength\":94,\"Focus\":78,\"Blur\":18,\"Anchor\":0"+flag+"}");
+                    var migrated=Options.Load(layerPath,true);
+                    Check(migrated.Index==10&&migrated.Anchor==0&&migrated.Strength==94&&migrated.Focus==78&&migrated.Blur==0,"migrate layer");
+                    Check(Options.Load(layerPath,false).Blur==18,"preserve independent overlay setting");
+                    Check(migrated.Save(layerPath)&&!File.ReadAllText(layerPath).Contains("SmoothScroll")&&Options.Load(layerPath,true).Blur==0,"retire old flags");
+                }
+                Check(Options.NewLayer().Save(layerPath),"create separate theme");
+                Check(Options.Load(layerPath,true).Index==10 && Options.Load(file).Index==6,"separate startup settings");
+                // 所有壁纸使用同一个静态样式生成器，无外部引用、无用户路径和脚本。
+                var maker=new LayerTheme();
+                foreach(int index in new[]{0,1,2,3,4,5,6,7,8,9,10,11,12,13}) {
+                    var native=Options.NewLayer();
+                    native.Index=index;
+                    native.Custom=Path.GetFullPath(@"art\Aurora.png");
+                    foreach(bool dark in new[]{true,false}) {
+                        native.Dark=dark;
+                        string css=maker.Style(native,false,false);
+                        Check(!css.Contains("@@")&&!css.Contains("@import")&&!css.Contains("http:")&&!css.Contains("https:")&&!css.Contains("javascript:")&&!css.Contains(native.Custom),"local CSS");
+                        Check(css.Contains("data:image/jpeg;base64,/9j/")&& css.Contains("data-app-shell-frame") && css.Contains("backdrop-filter"),"complete CSS");
+                        Check(css.Contains("color-scheme: "+(dark?"dark":"light")) && css.Contains("background: var(--hj-page)"),"style values");
+                        CheckMinimal(maker,native,css);
+                        if(index==10) {
+                            CheckControlContrast(css,dark);
+                            File.WriteAllText(dark?@"build\night.css":@"build\day.css",css);
+                            // 最亮和最暗的壁纸也不改变这些控件的实色底及文字。
+                            native.Strength=100;native.Focus=60;
+                            string bright=maker.Style(native,false,false);
+                            native.Strength=1;native.Focus=96;
+                            string dim=maker.Style(native,true,false);
+                            Check(ImageData(bright,"jpeg")!=ImageData(dim,"jpeg") && ImageData(dim,"jpeg")!=ImageData(css,"jpeg"),"single precomposed brightness");
+                            foreach(string role in new[]{"ink","soft","control","hover","muted","select","action","action-hover","reverse"})
+                                Check(RoleLuma(bright,role)==RoleLuma(css,role)&&RoleLuma(dim,role)==RoleLuma(css,role),"static "+role);
+                            native.Strength=94;native.Focus=78;
+                        }
+                    }
+                    native.Enabled=false;
+                    Check(maker.Style(native,false,false)=="","no style on pause");
+                }
+                // 同一窗口切换不启动 Codex，轮播恰好遍历 13 张内置图并跳过文件选择入口。
+                int position=Art.Landscapes;
+                var visits=new HashSet<int>();
+                for(int k=0;k<Art.Count-1;k++) {
+                    int next=CurrentWindow.Step(position,1);
+                    Check(next!=Art.Local && visits.Add(next),"gallery cycles once");
+                    Check(CurrentWindow.Step(next,-1)==position,"previous reverses next");
+                    position=next;
+                }
+                Check(position==Art.Landscapes && visits.Count==13,"full loop");
+                // 固定时间线模拟分屏。前台不变时一分钟内只需低频复核，切换与主动操作无需等待。
+                var foreground=new CurrentWindow.ForegroundCheck();
+                int scans=0;
+                for(int tick=0;tick<60000;tick+=480)
+                    if(foreground.ShouldScan(42,new IntPtr(74),74,tick,false))scans++;
+                Check(scans==8,"bounded foreground checks");
+                Check(foreground.ShouldScan(42,new IntPtr(74),74,60000,true),"manual check");
+                Check(foreground.ShouldScan(42,new IntPtr(75),74,60001,false),"different foreground");
+                Check(foreground.ShouldScan(42,new IntPtr(75),92,60002,false),"reused window handle");
+                Check(!foreground.ShouldScan(42,new IntPtr(101),42,60003,false),"active layer needs no search");
+                Check(foreground.ShouldScan(42,new IntPtr(75),92,60004,false),"return to browser");
+                Check(!foreground.ShouldScan(0,IntPtr.Zero,0,60005,false),"no search after exit");
+                Check(foreground.ShouldScan(43,new IntPtr(75),92,60006,false),"new layer identity");
+                Check(!foreground.ShouldScan(43,new IntPtr(75),92,60007,false),"reuse stable result");
+                Console.WriteLine("Fixed 60s split-screen test: {0} scans per 125 checks.",scans);
+                foreach(bool request in new[]{true,false})foreach(bool service in new[]{true,false})foreach(bool client in new[]{true,false})
+                    Check(CurrentWindow.CanStart(request,service,client)==(request&&!service&&!client),"no dual launch");
+                // 只测试决定逻辑，用计数器代替启动操作。没有打开客户端、退出监听或延迟回调。
+                foreach(bool busy in new[]{true,false})foreach(bool connected in new[]{true,false})foreach(bool running in new[]{true,false}){
+                    int notices=0,starts=0;
+                    Panel.DispatchManualStart(busy,connected,running,delegate{notices++;},delegate{starts++;});
+                    Check(starts==(!busy&&!connected&&!running?1:0),"start requires explicit free session");
+                    Check(notices==(!busy&&(connected||running)?1:0),"existing session gets clear feedback");
+                }
+                // 测试通过显式选择模拟的渲染路径，不连接任何活动 Codex 实例。
+                using (var e1=new EventWaitHandle(false,EventResetMode.ManualReset))
+                using (var e2=new EventWaitHandle(false,EventResetMode.ManualReset))
+                using (var panel=new Panel(e1,e2,file)) {
+                    panel.SwitchStudio(true);
+                    Check(panel.Find<TextBlock>("ArtName").Text=="极光雪山" && panel.Find<Slider>("Focus").Minimum==60,"default layer");
+                    Check(panel.Find<Grid>("Mountains").Children.Count==5 && panel.Find<Grid>("Mountains").Visibility==Visibility.Visible,"nature gallery");
+                    Check(panel.Find<Button>("Native").Content.ToString()=="重新应用当前壁纸","no multi-window control");
+                    Export(panel,@"build\LayerHome.png");
+                    // 确认极简面板没有毛玻璃控件，首页没有额外阅读层。校验窄栏宽度及设置布局。
+                    var blurSlider=panel.Find<Slider>("Blur");
+                    Check(blurSlider.Visibility==Visibility.Collapsed && panel.Find<Grid>("BlurRow").Visibility==Visibility.Collapsed,"hide blur on layered panel");
+                    Check(panel.Find<TextBlock>("ClearLabel").Text=="极简壁纸","simple label");
+                    Check(panel.Find<Border>("SampleBackdrop").Visibility==Visibility.Collapsed,"clear landing");
+                    Check(panel.Find<TextBlock>("ClearNote").ActualWidth+4<=panel.Find<Button>("LayerHelp").TranslatePoint(new System.Windows.Point(0,0),panel.Find<TextBlock>("ClearNote")).X,"setting fits");
+                    Check(panel.Find<Slider>("Strength").Value==94 && panel.Find<Slider>("Focus").Value==78 && blurSlider.Value==0,"simple controls unchanged");
+                    panel.Find<Button>("SampleRead").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Export(panel,@"build\LayerRead.png");
+                    Check(panel.Find<Border>("SampleSheet").Visibility==Visibility.Visible,"read sheet");
+                    Check(panel.Find<Border>("SampleBackdrop").Visibility==Visibility.Visible&&panel.Find<Border>("SampleSheet").Background==System.Windows.Media.Brushes.Transparent,"only one static reading area");
+                    panel.Find<Button>("SampleCode").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Export(panel,@"build\LayerCode.png");
+                    Check(panel.Find<Border>("SampleEditor").Visibility==Visibility.Visible,"editor");
+                    // 离线选区预览支持切换明暗、改变选中文字、展开及收起示例。不会连接客户端。
+                    panel.Find<Button>("SampleContrast").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var previewBox=panel.Find<TextBox>("SampleSelection");
+                    var review=panel.Find<Button>("SampleReview");
+                    var detail=panel.Find<TextBlock>("SampleDetail");
+                    Check(previewBox.IsReadOnly&&previewBox.SelectedText=="极光照亮了山脊","sample has preset selection");
+                    Check(panel.Find<Border>("SampleEditor").Visibility==Visibility.Collapsed,"contrast sample independent of code");
+                    foreach(bool dark in new[]{true,false}) {
+                        panel.Find<Button>(dark?"ModeDark":"ModeLight").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        var colors=new LayerTheme.Controls(dark);
+                        Export(panel,dark?@"build\LayerControls.png":@"build\LayerControlsLight.png");
+                        ExportControls(panel,dark);
+                        string fg=((SolidColorBrush)previewBox.SelectionTextBrush).Color.ToString();
+                        string bg=((SolidColorBrush)previewBox.SelectionBrush).Color.ToString();
+                        Check(fg.Substring(3).ToLowerInvariant()==colors.Reverse.Substring(1)&&bg.Substring(3).ToLowerInvariant()==colors.Selection.Substring(1),"preview follows selected palette");
+                        Check(previewBox.SelectionOpacity==1&&previewBox.SelectedText=="极光照亮了山脊","solid selection preserved");
+                        Check(previewBox.ActualWidth>=230&&review.ActualWidth>60,"text space");
+                        review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Export(panel,@"build\LayerDetails.png");
+                        Check(detail.Visibility==Visibility.Visible && review.Content.ToString()=="收起示例","sample expand");
+                        var block=panel.Find<StackPanel>("SampleControls");
+                        Check(block.TranslatePoint(new System.Windows.Point(0,block.ActualHeight),panel.Find<Grid>("Mock")).Y<288,"expanded area fits");
+                        review.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Check(detail.Visibility==Visibility.Collapsed && review.Content.ToString()=="查看变更","sample collapse");
+                    }
+                    previewBox.Select(0,2);
+                    Check(previewBox.SelectedText=="雪山","independent selection");
+                    panel.Find<Button>("ModeDark").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var grid=panel.Find<Grid>("Mountains");
+                    for(int i=0;i<4;i++){
+                        var b=(Button)grid.Children[i];
+                        b.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Check(b.Content is StackPanel && ((StackPanel)b.Content).ActualHeight>71,"landscape tile");
+                    }
+                    panel.Find<Button>("ModeLight").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    panel.Find<Button>("Tone0").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    panel.Find<Slider>("Focus").Value=91;
+                    panel.SwitchStudio(false);
+                    Check(blurSlider.Visibility==Visibility.Visible && panel.Find<Grid>("BlurRow").Visibility==Visibility.Visible,"normal overlay controls still available");
+                    var restored=Options.Load(layerPath,true);
+                    Check(restored.Focus==91 && restored.Index==13 && !restored.Dark && restored.Anchor==0,"retain new layer");
+                    Check(panel.Find<TextBlock>("ArtName").Text=="星月夜" && panel.Find<Slider>("Strength").Value==89,"retain legacy");
+                    panel.SwitchStudio(true);
+                    Check(panel.Find<TextBlock>("ArtName").Text=="日照金山","restore active artwork");
+                    panel.Find<Button>("Default").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(blurSlider.Value==0 && blurSlider.Visibility==Visibility.Collapsed,"reset stays flat");
+                    Check(panel.Find<Slider>("Focus").Value==78 && panel.Find<Slider>("Strength").Value==94,"restore native default");
+                }
+                // 从暂停状态点击任一缩略图应直接生效，验证换图不会写入另一套配置。
+                var active=Options.Load(file); active.Enabled=false;active.Clear=true;active.ClearFocus=0;active.ClearStrength=100;active.TextContrast=1;
+                Check(active.Save(file),"prepare live selection");
+                var other=File.ReadAllText(layerPath);
+                using (var e1=new EventWaitHandle(false,EventResetMode.ManualReset))
+                using (var e2=new EventWaitHandle(false,EventResetMode.ManualReset))
+                using (var panel=new Panel(e1,e2,file)) {
+                    panel.Find<Button>("SnowTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var first=(Button)panel.Find<Grid>("Mountains").Children[0];
+                    first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(Options.Load(file).Index==10 && Options.Load(file).Enabled,"one tap from paused");
+                    panel.Find<Button>("NextPaper").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(Options.Load(file).Index==11,"next in same window");
+                    panel.Find<Button>("PrevPaper").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(Options.Load(file).Index==10,"previous in same window");
+                    Check(File.ReadAllText(layerPath)==other,"second profile stayed unchanged");
+                    panel.Find<Button>("ModeLight").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Export(panel,@"build\CurrentPanel.png");
+                    // 核实主按钮与独立提示框的位置。测试只渲染本地样例，不点击正式程序的启动按钮。
+                    var launch=panel.Find<Button>("TransparentStart");
+                    var prev=panel.Find<Button>("Done");
+                    Check(panel.Find<TextBlock>("StartLabel").Text=="透明启动","glass control name");
+                    Check(launch.IsEnabled&&launch.ActualWidth>=112&&launch.ActualHeight>=38,"glass control available");
+                    Check(launch.TranslatePoint(new System.Windows.Point(0,0),prev).X>=prev.ActualWidth+4,"no adjacent overlap");
+                    Check(panel.Find<Grid>("GlassNotice").Visibility==Visibility.Collapsed,"notice initially hidden");
+                    panel.ShowGlassNotice(false);
+                    Export(panel,@"build\GlassBlocked.png");
+                    Check(panel.Find<Grid>("GlassNotice").Visibility==Visibility.Visible,"manual instruction shown");
+                    Check(panel.Find<TextBlock>("GlassNoticeNote").Text.Contains("不会自动启动"),"no pending restart");
+                    panel.Find<Button>("GlassNoticeOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(panel.Find<Grid>("GlassNotice").Visibility==Visibility.Collapsed,"dismissed without scheduling");
+                    Check(File.ReadAllText(layerPath)==other,"no change to theme from notice");
+                }
+                Console.WriteLine("PASS "+count+" checks. Preview exported."); return 0;
+            } catch(Exception ex) { Console.WriteLine(ex); return 1; }
+        }
+    }
+}
