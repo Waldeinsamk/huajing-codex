@@ -49,6 +49,7 @@ namespace Huajing {
     internal sealed partial class Panel {
         DispatcherTimer sampleTimer;
         MotionPreview mini;
+        UIElement sampleTarget;
         bool noPreview;
         readonly Stopwatch sampleTime=new Stopwatch();
 
@@ -63,26 +64,36 @@ namespace Huajing {
         }
         void ClearMotionPreview() {
             HaltSampleTimer();
-            if(mini!=null)Find<Image>("Preview").Effect=null;
-            mini=null;
+            if(sampleTarget!=null)sampleTarget.Effect=null;
+            sampleTarget=null;mini=null;
+        }
+        // 两页复用一个预览时钟。卡片只为底图着色，文字、图标和按钮均不参与动画。
+        internal UIElement SampleTarget() {
+            if(!showingLauncher)return Find<Image>("Preview");
+            var example=Find<ContentControl>("PreviewOrdinary");
+            example.ApplyTemplate();
+            return example.Template==null?null:example.Template.FindName("MiniPaper",example) as Border;
         }
         void RefreshMotionPreview() {
             if(disposed||quitting||starting||!host.IsVisible||editingLayer||!classic.Motion||
-               !classic.Enabled||mode==2||noPreview||!MotionPreview.Supported) {
+               !classic.Enabled||(!showingLauncher&&mode==2)||noPreview||!MotionPreview.Supported) {
                 ClearMotionPreview();return;
             }
             try {
-                var image=Find<Image>("Preview");
-                var profile=classic.Animation(oldArt.Ratio,mode==1);
-                if(mini==null||mini.Scene!=profile.Scene) {
+                var image=SampleTarget();
+                if(image==null){ClearMotionPreview();return;}
+                var profile=classic.Animation(oldArt.Ratio,showingLauncher||mode==1);
+                if(mini==null||sampleTarget!=image||mini.Scene!=profile.Scene) {
+                    ClearMotionPreview();
                     mini=new MotionPreview(profile.Scene);
+                    sampleTarget=image;
                     image.Effect=mini;
                 }
                 mini.Show(profile,sampleTime.Elapsed.TotalSeconds);
-                Find<TextBlock>("ArtMeta").Text="动效预览";
+                if(!showingLauncher)Find<TextBlock>("ArtMeta").Text="动效预览";
                 if(!host.IsActive)return;
                 if(sampleTimer==null) {
-                    sampleTimer=new DispatcherTimer(DispatcherPriority.Background){Interval=TimeSpan.FromMilliseconds(84)};
+                    sampleTimer=new DispatcherTimer(DispatcherPriority.Background);
                     sampleTimer.Tick+=delegate {
                         if(mini==null||!host.IsActive||!host.IsVisible||!classic.Enabled||!classic.Motion||editingLayer){
                             HaltSampleTimer();return;
@@ -91,10 +102,13 @@ namespace Huajing {
                     };
                 }
                 sampleTime.Start();
-                if(!sampleTimer.IsEnabled)sampleTimer.Start();
+                if(!sampleTimer.IsEnabled){
+                    sampleTimer.Interval=TimeSpan.FromMilliseconds(showingLauncher?125:84);
+                    sampleTimer.Start();
+                }
             }catch(Exception){
                 noPreview=true;ClearMotionPreview();
-                Find<TextBlock>("ArtMeta").Text="静态示意";
+                if(!showingLauncher)Find<TextBlock>("ArtMeta").Text="静态示意";
             }
         }
     }

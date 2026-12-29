@@ -89,7 +89,7 @@ namespace Huajing {
             fast.IsEnabled=!on||session==null||!session.PreviousStyle;
             fast.ToolTip=on?"开启后把阅读明暗合进单张底图，关闭恢复半透明阅读衬底。":
                 "开启后优先由显卡合成完整壁纸。关闭后使用兼容绘制，覆盖范围不变。";
-            Find<TextBlock>("PageHeading").Text=on?"透明分层":"普通叠加";
+            Find<TextBlock>("PageHeading").Text=on?"透明分层":"普通壁纸";
             RefreshStartButton();
             Find<TextBlock>("ClearLabel").Text=on?"极简壁纸":"全区清晰";
             Find<CheckBox>("ClearMode").Visibility=on?Visibility.Collapsed:Visibility.Visible;

@@ -1,18 +1,32 @@
 # 花境 · Huajing
 
-让极光掠过冰湖，让雪落在山脊上。花境为 Windows 版 Codex 提供全窗口壁纸，在独立的中文面板里点一下，就能更换当前窗口的风景。
+花境是 Windows 版 Codex 的壁纸工具。打开花境，直接在启动页上挑一张图，就能给当前窗口换上静态或动态壁纸。
 
-**2.8.0** · Windows x64 · .NET Framework 4.8 · C# / WPF
+**2.9.1** · Windows x64 · .NET Framework 4.8 · C# / WPF
 
-[下载 Windows 便携包](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.8.0/Huajing-2.8.0-windows-x64.zip) · [观看 26 秒高清演示](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.8.0/Huajing-2.8.0-demo.mp4) · [版本说明](https://github.com/Waldeinsamk/huajing-codex/releases/tag/v2.8.0) · [SHA-256 校验文件](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.8.0/Huajing-2.8.0-windows-x64.zip.sha256)
+[下载 Windows 便携包](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.9.1/Huajing-2.9.1-windows-x64.zip) · [34 秒高清演示](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.9.1/Huajing-2.9.1-demo.mp4) · [版本说明](https://github.com/Waldeinsamk/huajing-codex/releases/tag/v2.9.1) · [SHA-256 校验文件](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.9.1/Huajing-2.9.1-windows-x64.zip.sha256)
 
-[![花境动态演示，静夜冰湖的极光与倒影、晨曦冰川的飘雪和梵高《星月夜》的星光](demo/huajing-motion.gif)](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.8.0/Huajing-2.8.0-demo.mp4)
+[![花境启动页演示，从梵高作品中选中《星月夜》，再切换到晨曦冰川和静夜冰湖](demo/huajing-gallery.gif)](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.9.1/Huajing-2.9.1-demo.mp4)
 
-动图使用花境的内置壁纸、实际着色器和固定工作区示例生成。高清演示的后半段展示了如何在设置面板切换模式。
+## 在启动页选壁纸
+
+「全部」把 13 幅内置壁纸和本地图片入口放在同一屏。按「雪山风光」「花境精选」「梵高作品」分类浏览，缩略图会放大。**悬停看大图，点击就应用**，绿色边框和对勾标出当前选择。
+
+| 外观 | 适合的场景 |
+| --- | --- |
+| 原生不透明 | 想暂时隐藏壁纸与动效，保留上次的选择和参数 |
+| 普通壁纸 | 想在已打开的 Codex 窗口直接换图，或使用极光、飘雪和星光 |
+| 透明分层 | 想让静态壁纸铺在文字和代码下方。保存工作并完全退出 Codex 后，手动点击「透明启动」 |
+
+全新安装默认保留原生外观。升级后沿用已有设置。底部的「详细设置」可以调整参数，点左上角的「启动页」即可返回图库。[查看启动页大图](启动页壁纸库.png)
 
 ## 让壁纸动起来
 
-普通启动 Codex，打开花境，在预览上方选择 **动态模式**。试试「静夜冰湖」，天空的极光和水中倒影会一起变化。想安静阅读时，点 **性能模式** 即可恢复静态壁纸。也可以在托盘右键菜单里切换。
+在花境启动页点「普通壁纸」，在预览上方选择 **动态模式**。试试「静夜冰湖」，天空的极光和水中倒影会一起变化。想安静阅读时，点 **性能模式** 即可恢复静态壁纸。也可以在托盘右键菜单里切换。
+
+[![极光与湖面倒影、冰川飘雪、梵高《星月夜》上的星光](demo/huajing-motion.gif)](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.9.1/Huajing-2.9.1-demo.mp4)
+
+演示使用花境的实际面板、内置作品、动效代码和固定工作区示例生成。
 
 | 动效设置 | 可选内容 |
 | --- | --- |
@@ -34,10 +48,10 @@
 
 | 入口 | 使用方式 |
 | --- | --- |
-| 普通叠加 | 在已打开的 Codex 窗口上显示壁纸。可以打开「全区清晰」来增强文字对比度 |
-| 透明启动 | 保存工作并完全退出 Codex，再点花境右下角的「透明启动」。正文显示经过明暗保护的完整静态壁纸，关闭「全幅优化」可切换到透明阅读衬底 |
+| 调整可读性 | 在「普通壁纸」中打开「全区清晰」，按需选择文字对比度 |
+| 启动 Codex | Codex 未运行时，可从启动页底部点「打开 Codex」普通启动。透明分层有单独的手动启动入口 |
 | 一键切换 | 点击缩略图、使用托盘菜单，或给配套切换器的桌面快捷方式设置 **Ctrl + Alt + J** |
-| 暂停与恢复 | 使用花境右上角的开关，或重新选择壁纸 |
+| 暂停与恢复 | 选「原生不透明」撤下壁纸，点图库中的图片即可恢复。也可使用详细设置右上角的开关 |
 
 极简分层移除了毛玻璃、渐变和逐条消息的装饰层，保留阅读衬底、输入框、选中文字和「查看变更」按钮的对比度。内置 13 幅壁纸，包括极光雪山、星月夜、盛开的杏花等，也可以选用本地图片。
 

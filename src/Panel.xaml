@@ -109,6 +109,8 @@
         <Border.Effect><DropShadowEffect BlurRadius="16" ShadowDepth="3" Opacity=".18" Color="#142E2C"/></Border.Effect>
       </Border>
       <Grid Margin="17">
+        <!-- 启动页和详细设置共用一扇窗和同一组参数。隐藏页面不接受键盘或鼠标输入。 -->
+        <Grid Name="StudioPage">
         <Grid.RowDefinitions>
           <RowDefinition Height="68" />
           <RowDefinition Height="*" />
@@ -120,7 +122,12 @@
             <Image Name="Logo" Width="34" Height="34"/>
             <TextBlock Text="花境" Margin="11,0,14,0" FontFamily="SimSun" FontSize="25" FontWeight="Bold" VerticalAlignment="Center"/>
             <Border Width="1" Height="17" Background="#D6DEDB"/>
-            <TextBlock Text="Codex 壁纸  2.8.0" Margin="14,0,0,0" Foreground="#526966" FontFamily="Times New Roman, SimSun" FontSize="16" VerticalAlignment="Center"/>
+            <Button Name="BackToLauncher" AutomationProperties.Name="返回启动页" ToolTip="选择原生不透明、普通壁纸或透明分层" Margin="9,0,0,0" Padding="10,5" Background="#E6F1ED" Foreground="#106961">
+              <StackPanel Orientation="Horizontal">
+                <Path Data="M7,1 L1,7 L7,13 M1,7 H15" Width="16" Height="14" Stroke="#106961" StrokeThickness="1.4" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                <TextBlock Text="启动页" VerticalAlignment="Center"/>
+              </StackPanel>
+            </Button>
           </StackPanel>
           <!-- 所有换图操作都针对当前窗口。无需再次启动客户端。 -->
           <Border Background="#E6EEEB" CornerRadius="12" Padding="4" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -415,6 +422,8 @@
             </StackPanel>
           </Grid>
         </Border>
+        </Grid>
+        <Grid Name="LaunchFrame" Visibility="Collapsed"/>
         <!-- 动效设置与主面板共用当前壁纸。全部选项立即生效，没有额外的应用步骤。 -->
         <Grid Name="MotionDialog" Grid.RowSpan="3" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
           <Border Background="#100B2020" CornerRadius="16"/>

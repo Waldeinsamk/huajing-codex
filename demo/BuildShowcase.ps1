@@ -16,8 +16,15 @@ try{
         if($PSVersionTable.PSVersion -lt [version]'7.4'){throw 'Use PowerShell 7.4 or later'}
         $ffmpeg=(Get-Command ffmpeg.exe -CommandType Application -ErrorAction Stop).Source
         # 不覆盖已有成品。无损原始帧直接传给编码器，不生成桌面录像或大体积中间文件。
-        & .\build\Showcase.exe --video | & $ffmpeg -hide_banner -v error -n -f rawvideo -pix_fmt bgra -s 1920x1080 -r 30 -i pipe:0 -an -c:v libx264 -preset medium -threads 4 -crf 15 -pix_fmt yuv420p -movflags +faststart .\build\Huajing-2.8.0-demo.mp4
+        & .\build\Showcase.exe --video | & $ffmpeg -hide_banner -v error -n -f rawvideo -pix_fmt bgra -s 1920x1080 -r 30 -i pipe:0 -an -c:v libx264 -preset medium -threads 4 -crf 15 -pix_fmt yuv420p -movflags +faststart .\build\Huajing-2.9.1-demo.mp4
         if($LASTEXITCODE){throw 'Video export failed'}
+        # 单独生成八秒启动页演示，裁切至花境自己的内存画布，固定示例不包含桌面截图。
+        & .\build\Showcase.exe --gallery | & $ffmpeg -hide_banner -v error -n -f rawvideo -pix_fmt bgra -s 1920x1080 -r 12 -i pipe:0 -an -vf 'crop=1346:966:287:57,scale=898:644:flags=lanczos,format=bgr0' -c:v ffv1 -threads 3 .\build\gallery-lossless.mkv
+        if($LASTEXITCODE){throw 'Gallery rendering failed'}
+        & $ffmpeg -hide_banner -v error -n -i .\build\gallery-lossless.mkv -vf 'palettegen=stats_mode=full' -frames:v 1 -update 1 .\build\gallery-palette.png
+        if($LASTEXITCODE){throw 'Gallery palette failed'}
+        & $ffmpeg -hide_banner -v error -n -i .\build\gallery-lossless.mkv -i .\build\gallery-palette.png -filter_complex '[0:v][1:v]paletteuse=dither=bayer:bayer_scale=4:diff_mode=rectangle' -gifflags +transdiff+offsetting -loop 0 .\build\huajing-gallery.gif
+        if($LASTEXITCODE){throw 'Gallery export failed'}
         # 从同一着色器获取三段风景，先无损缩小，再各取四秒，避免全画面转场影响 GIF 体积。
         & .\build\Showcase.exe --loop | & $ffmpeg -hide_banner -v error -n -f rawvideo -pix_fmt bgra -s 1920x1080 -r 15 -i pipe:0 -an -vf 'scale=960:540:flags=lanczos,format=bgr0' -c:v ffv1 -threads 3 .\build\loop-lossless.mkv
         if($LASTEXITCODE){throw 'Loop rendering failed'}

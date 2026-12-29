@@ -53,13 +53,17 @@ namespace Huajing {
         const int Wd=1920,Ht=1080;
         const float Scale=1.5f;
         const double Period=15;
-        const double Length=26;
+        const double Intro=8,Length=Intro+26;
         readonly WallpaperSurface[] devices=new WallpaperSurface[5];
         readonly WallpaperSurface.DemoPaper[] paper=new WallpaperSurface.DemoPaper[5];
         readonly Bitmap underlay=ImagePlane(),branding=ImagePlane(),scene=ImagePlane(),frame=ImagePlane();
         readonly Bitmap[] labels=new Bitmap[4];
         readonly Bitmap[] stages=new Bitmap[5];
         readonly PointF[] targets=new PointF[5];
+        // 五个点击前后的实际启动页状态与按钮位置。帧数与屏幕刷新率无关。
+        readonly Bitmap[] gallery=new Bitmap[6];
+        readonly PointF[] galleryTargets=new PointF[5];
+        static readonly double[] galleryTicks={1.38,2.69,4.14,5.28,6.63};
         RectangleF monitor;
         readonly byte[] bytes=new byte[Wd*Ht*4];
         readonly string[] names={"静夜冰湖","晨曦冰川","星月夜","静夜冰湖"};
@@ -143,7 +147,7 @@ namespace Huajing {
             Petals(g,60,52);
             Text(g,"花境",92,52,32,pearl,false,true);
             Line(g,176,41,176,63,1,Color.FromArgb(117,mist));
-            Text(g,"2.8.0",193,53,23,mist,true);
+            Text(g,"2.9.1",193,53,23,mist,true);
         }
         void PaintCaption(Graphics g,int id) {
             bool still=id==3;
@@ -162,6 +166,39 @@ namespace Huajing {
             }
         }
 
+        // 把仅含固定示例的内存视觉树绘制到离线画布，所有帧都不调用屏幕采集接口。
+        static Bitmap PanelBitmap(W.FrameworkElement container) {
+            var raster=new RenderTargetBitmap(1864,1356,192,192,Media.PixelFormats.Pbgra32);
+            raster.Render(container);
+            var image=new Bitmap(1864,1356,PixelFormat.Format32bppPArgb);
+            var locked=image.LockBits(new Rectangle(0,0,image.Width,image.Height),ImageLockMode.WriteOnly,image.PixelFormat);
+            try{raster.CopyPixels(new W.Int32Rect(0,0,image.Width,image.Height),locked.Scan0,locked.Stride*image.Height,locked.Stride);}
+            finally{image.UnlockBits(locked);}
+            return image;
+        }
+        // 通过真正的图库按钮选择梵高、星月夜、全部、晨曦冰川、静夜冰湖，示例不触发客户端启动。
+        void SetupGallery(Panel panel,W.FrameworkElement container) {
+            panel.UseMotion(true);
+            panel.OpenLauncher();
+            var steps=new[]{panel.Find<UI.Button>("GalleryVanGogh"),panel.GalleryItem(6),
+                panel.Find<UI.Button>("GalleryAll"),panel.GalleryItem(11),panel.GalleryItem(12)};
+            string[] selected={"静夜冰湖","静夜冰湖","星月夜","星月夜","晨曦冰川","静夜冰湖"};
+            for(int i=0;i<gallery.Length;i++){
+                if(i>0)steps[i-1].RaiseEvent(new W.RoutedEventArgs(UI.Button.ClickEvent));
+                if(panel.Find<UI.TextBlock>("NowTitle").Text!=selected[i])throw new Exception("Unexpected sample selection");
+                string type=i==2||i==3?"星光":i==4?"飘雪":"极光";
+                panel.Find<UI.TextBlock>("NowDetail").Text="普通壁纸  ·  "+type+"动效  ·  固定示例";
+                container.Measure(new W.Size(932,678));container.Arrange(new W.Rect(0,0,932,678));container.UpdateLayout();
+                if(i<steps.Length) {
+                    var button=steps[i];
+                    if(button.ActualWidth<24||button.Visibility!=W.Visibility.Visible)throw new Exception("Missing gallery button");
+                    var point=button.TranslatePoint(new W.Point(button.ActualWidth*.51,button.ActualHeight*.54),container);
+                    galleryTargets[i]=new PointF((float)point.X,(float)point.Y);
+                }
+                gallery[i]=PanelBitmap(container);
+            }
+            panel.OpenStudio();panel.UseMotion(false);
+        }
         // 在内存中排版正式的 XAML。只设置测试目录下的固定偏好，不调用 Panel.Start 或显示任何窗口。
         void SetupStudio() {
             string path=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"demo-prefs.json");
@@ -176,6 +213,7 @@ namespace Huajing {
                       !(Media.VisualTreeHelper.GetParent(container) is UI.Viewbox))container=(W.FrameworkElement)Media.VisualTreeHelper.GetParent(container);
                 System.Windows.Documents.TextElement.SetFontFamily(container,new Media.FontFamily("Times New Roman, SimSun"));
                 Click(panel,"ModeDark");
+                SetupGallery(panel,container);
                 // 依次模拟预览控件的选中态，定位点取自相关按钮中心，保持随布局更新。
                 string[] actions={"MotionMode","MotionOptions","Scene2","Scene0","BackToStill"};
                 for(int j=0;j<actions.Length;j++) {
@@ -196,13 +234,7 @@ namespace Huajing {
                     var box=viewport.TranslatePoint(new W.Point(0,0),container);
                     monitor=new RectangleF((float)box.X,(float)box.Y,(float)viewport.ActualWidth,(float)viewport.ActualHeight);
                     if(monitor.Width<500||monitor.Height<280)throw new Exception("Missing preview bounds");
-                    var raster=new RenderTargetBitmap(1864,1356,192,192,Media.PixelFormats.Pbgra32);
-                    raster.Render(container);
-                    var image=new Bitmap(1864,1356,PixelFormat.Format32bppPArgb);
-                    var locked=image.LockBits(new Rectangle(0,0,image.Width,image.Height),ImageLockMode.WriteOnly,image.PixelFormat);
-                    try{raster.CopyPixels(new W.Int32Rect(0,0,image.Width,image.Height),locked.Scan0,locked.Stride*image.Height,locked.Stride);}
-                    finally{image.UnlockBits(locked);}
-                    stages[j]=image;
+                    stages[j]=PanelBitmap(container);
                 }
             }
         }
@@ -221,18 +253,18 @@ namespace Huajing {
         }
 
         // 白色指针轨迹只是演示图形。按键涟漪和移动均由时间轴生成，没有鼠标输入注入。
-        void Pointer(Graphics g,double t) {
-            double[] ticks={1.36,3.0,4.57,6.37,8.06};
-            var from=new PointF(569,377);
+        void Pointer(Graphics g,double t,bool home=false) {
+            double[] ticks=home?galleryTicks:new double[]{1.36,3.0,4.57,6.37,8.06};
+            var from=home?new PointF(349,460):new PointF(569,377);
             PointF p=from;
             for(int i=0;i<ticks.Length;i++){
                 float k=Ease((t-ticks[i]+.74)/.64);
-                var to=targets[i];
+                var to=home?galleryTargets[i]:targets[i];
                 p=new PointF(from.X+(to.X-from.X)*k,from.Y+(to.Y-from.Y)*k-(float)Math.Sin(k*Math.PI)*12);
                 double dt=t-ticks[i];
                 if(dt>=0&&dt<.40){
                     float wave=Ease(dt/.40);
-                    using(var pen=new Pen(Color.FromArgb((int)(220*(1-wave)),5,145,113),2.5f))
+                    using(var pen=new Pen(Color.FromArgb((int)(220*(1-wave)),home?Color.FromArgb(66,219,177):Color.FromArgb(5,145,113)),2.5f))
                         g.DrawEllipse(pen,to.X-8-17*wave,to.Y-8-17*wave,16+34*wave,16+34*wave);
                 }
                 if(t<ticks[i])break;
@@ -246,6 +278,21 @@ namespace Huajing {
                 pen.LineJoin=LineJoin.Round;g.FillPolygon(b,arrow);g.DrawPolygon(pen,arrow);
             }
             g.Restore(state);
+        }
+        // 首段在点图时切换后方的示例壁纸。GIF 只取面板区域，首尾在同一位置自然衔接。
+        void Gallery(double t,bool cropOnly) {
+            int part=0;
+            while(part<galleryTicks.Length&&t>=galleryTicks[part])part++;
+            using(var g=Canvas(scene)) {
+                g.Clear(Color.FromArgb(14,24,34));
+                if(!cropOnly){
+                    int art=part==2||part==3?2:part==4?1:0;
+                    g.DrawImage(paper[art].At(t+1),new RectangleF(0,0,1280,720));
+                }
+                g.TranslateTransform(174,21);
+                g.DrawImage(gallery[part],new Rectangle(0,0,932,678));
+                Pointer(g,t,true);
+            }
         }
         void Studio(double t) {
             int step=t<1.36?0:t<3?1:t<4.57?2:t<6.37?3:t<8.06?4:0;
@@ -276,6 +323,12 @@ namespace Huajing {
         }
         Bitmap Render(double t) {
             using(var g=Graphics.FromImage(frame)){
+                if(t<Intro){
+                    Gallery(t,false);Blend(g,scene,1);
+                    if(t>Intro-.44){Workspace(0,1+t-Intro);Blend(g,scene,Ease((t-Intro+.44)/.44));}
+                    return frame;
+                }
+                t-=Intro;
                 if(t<Period) {
                     int k=(int)(t/5);
                     double at=t-k*5;
@@ -308,8 +361,9 @@ namespace Huajing {
             if(studio)SetupStudio();
         }
         // 仅将 BGRA 帧写入二进制标准输出。诊断信息使用标准错误，防止污染编码流。
-        void WriteFrame(Stream stream,double t) {
-            Bitmap canvas=Render(t);
+        void WriteFrame(Stream stream,double t,bool galleryOnly) {
+            if(galleryOnly)Gallery(t,true);
+            Bitmap canvas=galleryOnly?scene:Render(t);
             var data=canvas.LockBits(new Rectangle(0,0,Wd,Ht),ImageLockMode.ReadOnly,PixelFormat.Format32bppPArgb);
             try{
                 if(data.Stride!=Wd*4)throw new InvalidOperationException();
@@ -322,6 +376,7 @@ namespace Huajing {
             foreach(var d in devices)if(d!=null)d.Dispose();
             foreach(var m in labels)if(m!=null)m.Dispose();
             foreach(var m in stages)if(m!=null)m.Dispose();
+            foreach(var m in gallery)if(m!=null)m.Dispose();
             frame.Dispose();scene.Dispose();underlay.Dispose();branding.Dispose();
         }
         // 产品演示与花境主程序有不同入口。没有命令行文件路径输入，没有读取偏好或用户资源的步骤。
@@ -329,18 +384,20 @@ namespace Huajing {
             try {
                 bool video=Array.IndexOf(args,"--video")>=0;
                 bool loop=Array.IndexOf(args,"--loop")>=0;
-                if((video||loop)&&!Console.IsOutputRedirected)throw new Exception("Pipe raw frames to the encoder.");
+                bool home=Array.IndexOf(args,"--gallery")>=0;
+                if((video||loop||home)&&!Console.IsOutputRedirected)throw new Exception("Pipe raw frames to the encoder.");
                 using(var demo=new Showcase(!loop)){
-                    if(video||loop){
-                        int fps=loop?15:30;
+                    if(video||loop||home){
+                        int fps=loop?15:home?12:30;
                         using(var stream=Console.OpenStandardOutput()){
-                            for(int i=0;i<fps*(loop?Period:Length);i++)demo.WriteFrame(stream,(double)i/fps);
+                            for(int i=0;i<fps*(loop?Period:home?Intro:Length);i++)
+                                demo.WriteFrame(stream,(double)i/fps+(loop?Intro:0),home);
                         }
                     }else{
                         int i=0;
                         string dir=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"demo-stills");
                         Directory.CreateDirectory(dir);
-                        foreach(double t in new double[]{0,2.7,6.1,11.7,15.9,17.45,18.95,20.14,22.36,25.0}){
+                        foreach(double t in new double[]{0,1.6,2.95,4.3,5.5,6.9,8,10.7,14.1,19.7,23.9,25.45,26.95,28.14,30.36,33.0}){
                             using(var small=new Bitmap(960,540,PixelFormat.Format32bppRgb)){
                                 using(var g=Graphics.FromImage(small)){
                                     g.InterpolationMode=InterpolationMode.HighQualityBicubic;g.PixelOffsetMode=PixelOffsetMode.HighQuality;
@@ -349,7 +406,7 @@ namespace Huajing {
                                 small.Save(Path.Combine(dir,"sample-"+i+++".png"),ImageFormat.Png);
                             }
                         }
-                        Console.WriteLine("Rendered 10 local scenes with "+demo.devices[0].AdapterName);
+                        Console.WriteLine("Rendered "+i+" local scenes with "+demo.devices[0].AdapterName);
                     }
                 }
                 return 0;

@@ -20,7 +20,7 @@ using GdiFormat = System.Drawing.Imaging.PixelFormat;
 [assembly: AssemblyTitle("花境 · Codex 壁纸")]
 [assembly: AssemblyProduct("花境")]
 [assembly: AssemblyDescription("Windows 本地壁纸伴侣")]
-[assembly: AssemblyVersion("2.8.0.0")]
+[assembly: AssemblyVersion("2.9.1.0")]
 
 namespace Huajing
 {
@@ -28,7 +28,7 @@ namespace Huajing
     {
         // 信号仅限当前 Windows 登录会话，无网络服务、后台指令或内容传输。
         const string Prefix = @"Local\Huajing.Codex.v1.";
-        const string PanelVersion = Prefix + "Panel280";
+        const string PanelVersion = Prefix + "Panel291";
         readonly EventWaitHandle reopen, rendered;
         EventWaitHandle accelerated;
         bool seenGpu;
@@ -80,7 +80,7 @@ namespace Huajing
                             if (EventWaitHandle.TryOpenExisting(PanelVersion,out current)) {
                                 using(current) signal.Set();
                             } else {
-                                MessageBox.Show("旧版花境还在运行。普通叠加请退出旧版花境，再打开花境 2.8.0。透明分层请先保存工作并完全退出 Codex，再退出旧花境，从新版点「透明启动」。\n\n本次操作不会关闭你的对话，也不会自动重启。","花境 2.8.0 · 等待切换版本",MessageBoxButton.OK,MessageBoxImage.Information);
+                                MessageBox.Show("旧版花境还在运行。普通壁纸请退出旧版花境，再打开花境 2.9.1。透明分层请先保存工作并完全退出 Codex，再退出旧花境，从新版点「透明启动」。\n\n本次操作不会关闭你的对话，也不会自动重启。","花境 2.9.1 · 等待切换版本",MessageBoxButton.OK,MessageBoxImage.Information);
                             }
                         }
                         return 0;
@@ -112,6 +112,8 @@ namespace Huajing
             reopen = signal;
             rendered = applied;
             classic=Options.Load(path);
+            // 新安装先展示原生外观，用户选择后才加壁纸。已有设置继续沿用，快捷换图仍可直接启用。
+            if(!File.Exists(path))classic.Enabled=false;
             layered=Options.Load(Options.LayerPath(path),true);
             using (var file = typeof(Panel).Assembly.GetManifestResourceStream("Panel.xaml"))
                 host = (Window)XamlReader.Load(file);
@@ -151,6 +153,7 @@ namespace Huajing
         // 按名称访问已在 XAML 中声明的控件。测试只需验证本窗口，无需操纵 Codex。
         internal T Find<T>(string name) where T : class {
             var result = host.FindName(name) as T;
+            if(result==null&&launcher!=null)result=launcher.FindName(name) as T;
             if (result == null) throw new InvalidDataException("缺少界面元素 " + name);
             return result;
         }
@@ -238,7 +241,9 @@ namespace Huajing
                 HorizontalAlignment=HorizontalAlignment.Center, VerticalAlignment=VerticalAlignment.Center };
         }
         void Thumbnail(int index, Art item) {
-            photos[index].Background = new ImageBrush(Image(item,220,128,100,0,0,false)) { Stretch=Stretch.UniformToFill };
+            // 本地图片只在选取时生成一份可供悬停放大的缩略图，不在浏览时重新打开文件。
+            int w=index==Art.Local?688:416;
+            photos[index].Background = new ImageBrush(Image(item,w,w*9/16,100,0,0,false)) { Stretch=Stretch.UniformToFill };
             photos[index].Child = null;
         }
 
@@ -299,6 +304,7 @@ namespace Huajing
             Find<Button>("ClosePanel").Click += delegate { HidePanel(); };
             Find<Button>("Done").Click += delegate { HidePanel(); };
             Find<Button>("Quit").Click += delegate { Exit(); };
+            Find<Button>("BackToLauncher").Click += delegate { OpenLauncher(); };
             Find<Button>("Choose").Click += delegate { ChooseFile(); };
             Find<Button>("BaseTab").Click += delegate { Group(0); };
             Find<Button>("PainterTab").Click += delegate { Group(1); };
@@ -414,7 +420,7 @@ namespace Huajing
             night=opt.NightAt(DateTime.Now);
             RefreshLabels();
             // 面板收在托盘时只更新实际壁纸。下次打开面板再绘制预览，避免两次缩放。
-            if ((session==null || host.IsVisible) && !repaint.IsEnabled) repaint.Start();
+            if (!showingLauncher && (session==null || host.IsVisible) && !repaint.IsEnabled) repaint.Start();
             autosave.Stop(); autosave.Start();
         }
         void Save()
@@ -488,12 +494,14 @@ namespace Huajing
             Find<TextBlock>("Status").ToolTip=layer.UsesGpu&&!editingLayer?layer.AdapterName:text;
             Find<System.Windows.Shapes.Ellipse>("StateDot").Fill=Paint(
                 saveError||warning.Length!=0?"#B3701F":(opt.Enabled?"#18847B":"#96A2A0"));
+            if(showingLauncher&&(host.IsVisible||session==null))RefreshLauncher();
         }
 
         // 浅色、深色模拟采用与叠加窗口相同的图像算法，原图模式则隐藏全部模拟文字。
         void Preview()
         {
             repaint.Stop();
+            if(showingLauncher){RefreshLauncher();return;}
             bool dark=mode==1;
             string[] ids={"ModeLight","ModeDark","ModeRaw"};
             for (int i=0; i<ids.Length; i++) {
@@ -603,6 +611,7 @@ namespace Huajing
             });
             menu.Items.Add("下一张壁纸     Ctrl + Alt + J",null,delegate { Cycle(1); });
             menu.Items.Add("上一张壁纸",null,delegate { Cycle(-1); });
+            menu.Items.Add("详细设置",null,delegate { ShowPanel(false); });
             AddTrayModes();
             menu.Items.Add(new Forms.ToolStripSeparator());
             for (int i=0; i<Art.Count; i++) {
@@ -630,14 +639,15 @@ namespace Huajing
         }
 
         // 收起仅隐藏设置窗口，暂停与退出都立即移除覆盖效果。
-        void ShowPanel() {
+        void ShowPanel(bool choose=true) {
             if (quitting) return;
             FollowActive(true);
             bool current=Palette.IsDark();
             if (current!=hostDark) { hostDark=current; revision++; }
+            if(choose)OpenLauncher();else OpenStudio();
             if (!host.IsVisible) host.Show();
             host.Activate();
-            Preview();
+            if(!showingLauncher)RefreshMotionPreview();
         }
         void HidePanel() {
             repaint.Stop();

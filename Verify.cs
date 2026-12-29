@@ -168,10 +168,216 @@ namespace Huajing {
             encoder.Frames.Add(BitmapFrame.Create(target));
             using(Stream s=File.Create(dark?@"build\ControlsNight.png":@"build\ControlsDay.png"))encoder.Save(s);
         }
+        // 离线测试在独立临时文件里操作三个入口，绝不创建客户端或访问真实偏好。
+        static void ClickHome(Panel panel,string name) {
+            var button=panel.Find<Button>(name);
+            Check(button.IsEnabled,name+" enabled");
+            button.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        }
+        static void VerifyLauncher() {
+            // 首次打开仅浏览启动页不会写入本机配置，也不会擅自开启壁纸。
+            string fresh=Path.Combine(Path.GetFullPath("build"),"unsaved-"+Guid.NewGuid().ToString("N")+".json");
+            using(var signal=new EventWaitHandle(false,EventResetMode.ManualReset))
+            using(var applied=new EventWaitHandle(false,EventResetMode.ManualReset))
+            using(var panel=new Panel(signal,applied,fresh)){
+                panel.OpenLauncher();
+                Check(!File.Exists(fresh)&&panel.Find<Border>("BadgeOriginal").Visibility==Visibility.Visible,"fresh install is unmodified");
+                Check(panel.Find<CheckBox>("Enabled").IsChecked==false,"fresh launch has no wallpaper");
+                ClickHome(panel,"HomeSettings");
+                Check(panel.Find<TextBlock>("PageHeading").Text=="普通壁纸"&&!File.Exists(fresh),"settings open without opting into wallpaper");
+            }
+            string file=Path.GetFullPath(@"build\verify-launch.json");
+            string layer=Options.LayerPath(file);
+            var baseOpt=new Options{Index=12,Enabled=true,Clear=true,ClearStrength=100,ClearFocus=0,
+                TextContrast=2,Motion=true,MotionRate=15,MotionLevel=76,FastAdapter=true,MotionStyle=0};
+            var glass=Options.NewLayer();glass.Index=10;glass.Dark=true;
+            Check(baseOpt.Save(file)&&glass.Save(layer),"launch examples saved");
+            string layerText=File.ReadAllText(layer);
+            foreach(bool connected in new[]{false,true})foreach(bool busy in new[]{false,true}){
+                Check(Panel.RouteHome(0,connected,busy)==(busy?Panel.HomeRoute.Wait:Panel.HomeRoute.Restore),"native routing");
+                Check(Panel.RouteHome(1,connected,busy)==(busy?Panel.HomeRoute.Wait:connected?Panel.HomeRoute.ExplainOrdinary:Panel.HomeRoute.Studio),"ordinary routing");
+                Check(Panel.RouteHome(2,connected,busy)==(busy?Panel.HomeRoute.Wait:connected?Panel.HomeRoute.Studio:Panel.HomeRoute.StartLayer),"transparent routing");
+            }
+            using(var signal=new EventWaitHandle(false,EventResetMode.ManualReset))
+            using(var applied=new EventWaitHandle(false,EventResetMode.ManualReset))
+            using(var panel=new Panel(signal,applied,file)) {
+                panel.OpenLauncher();
+                Export(panel,@"build\Launch.png");
+                Check(panel.Find<Grid>("StudioPage").Visibility==Visibility.Collapsed,"studio hidden on home");
+                Check(panel.Find<Grid>("LaunchFrame").Visibility==Visibility.Visible,"home open");
+                Check(panel.Find<TextBlock>("NowTitle").Text=="静夜冰湖","home artwork");
+                Check(panel.Find<Border>("BadgeOrdinary").Visibility==Visibility.Visible,"ordinary selected");
+                var backdrop=panel.SampleTarget() as Border;
+                Check(backdrop!=null&&backdrop.Name=="MiniPaper"&&backdrop.Background is ImageBrush,"isolated cover only");
+                Check(backdrop.Effect==null,"no pre-render loop in hidden launcher");
+                panel.SetDesktopPresence(false);
+                Check(panel.Find<Button>("OpenDesktop").Visibility==Visibility.Visible&&panel.Find<TextBlock>("ButtonLayered").Text=="透明启动","explicit launch when client is closed");
+                Check(panel.Find<StackPanel>("QuickRow").Visibility==Visibility.Collapsed,"no control overlap");
+                Export(panel,@"build\LaunchReady.png");
+                panel.SetDesktopPresence(true);
+                Check(panel.Find<Button>("OpenDesktop").Visibility==Visibility.Collapsed&&panel.Find<TextBlock>("ButtonLayered").Text=="查看启动说明","help only while client is active");
+                Check(panel.Find<StackPanel>("QuickRow").Visibility==Visibility.Visible,"window controls return");
+                foreach(string key in new[]{"Original","Ordinary","Layered"}) {
+                    var entry=panel.Find<Button>("Pick"+key);
+                    Check(entry.ActualWidth>=264 && entry.ActualHeight>=225,key+" is a whole card above gallery");
+                    Check(panel.Find<ContentControl>("Preview"+key).ActualWidth>=234,key+" preview space");
+                    Check(panel.Find<TextBlock>("Explain"+key).ActualHeight<=58,key+" copy fits");
+                    Check(panel.Find<Border>("Action"+key).ActualHeight>=40,key+" action touch area");
+                    Check(!String.IsNullOrWhiteSpace(AutomationProperties.GetName(entry)),key+" keyboard name");
+                }
+                // 已有普通实例时，透明入口显示明确说明，绝不改变配置或进入排队启动。
+                ClickHome(panel,"PickLayered");
+                Check(panel.Find<Grid>("GlassNotice").Visibility==Visibility.Visible&&panel.Find<Grid>("LaunchFrame").Visibility==Visibility.Visible,"launch blocked by running client");
+                Export(panel,@"build\LaunchNotice.png");
+                ClickHome(panel,"GlassNoticeOK");
+                Check(Options.Load(file).Enabled&&File.ReadAllText(layer)==layerText,"blocked start leaves prefs unchanged");
+                ClickHome(panel,"HomeNext");Check(Options.Load(file).Index==13,"home next wallpaper");
+                ClickHome(panel,"HomePrevious");Check(Options.Load(file).Index==12,"home previous wallpaper");
+                ClickHome(panel,"PickOriginal");
+                var paused=Options.Load(file);
+                Check(!paused.Enabled&&paused.Motion&&paused.Index==12&&paused.Level==100&&paused.FastAdapter&&paused.MotionLevel==76&&paused.MotionRate==15,"native preserves choices");
+                Check(panel.Find<Border>("BadgeOriginal").Visibility==Visibility.Visible&&panel.Find<StackPanel>("QuickRow").Visibility==Visibility.Collapsed,"native state");
+                Export(panel,@"build\LaunchPlain.png");
+                ClickHome(panel,"HomeSettings");
+                Check(panel.SampleTarget()==panel.Find<System.Windows.Controls.Image>("Preview"),"return to detailed preview surface");
+                Check(!Options.Load(file).Enabled&&panel.Find<Grid>("LaunchFrame").Visibility==Visibility.Collapsed,"details without enabling");
+                ClickHome(panel,"BackToLauncher");
+                ClickHome(panel,"PickOrdinary");
+                var again=Options.Load(file);
+                Check(again.Enabled&&again.Index==12&&again.Clear&&again.ClearStrength==100&&again.TextContrast==2&&again.Motion&&again.MotionRate==15&&again.FastAdapter,"restore previous wallpaper");
+                Check(panel.Find<Grid>("StudioPage").Visibility==Visibility.Visible,"ordinary settings reachable");
+                Check(File.ReadAllText(layer)==layerText,"ordinary cannot change layer");
+                // 已连接分层的样例验证恢复与普通模式的双开保护。
+                string ordinaryText=File.ReadAllText(file);
+                panel.SwitchStudio(true);
+                ClickHome(panel,"BackToLauncher");
+                Export(panel,@"build\LaunchLayered.png");
+                Check(panel.Find<Border>("BadgeLayered").Visibility==Visibility.Visible,"layer selected");
+                ClickHome(panel,"PickOrdinary");
+                Check(panel.Find<Grid>("GlassNotice").Visibility==Visibility.Visible&&panel.Find<TextBlock>("GlassNoticeTitle").Text.Contains("透明分层"),"ordinary blocked when layered");
+                ClickHome(panel,"GlassNoticeOK");ClickHome(panel,"PickOriginal");
+                Check(!Options.Load(layer,true).Enabled&&File.ReadAllText(file)==ordinaryText,"native on connected layer");
+                ClickHome(panel,"PickLayered");
+                Check(Options.Load(layer,true).Enabled&&panel.Find<Grid>("StudioPage").Visibility==Visibility.Visible,"active layer restored in place");
+                Check(Options.Load(layer,true).Index==10&&File.ReadAllText(file)==ordinaryText,"layer cannot change ordinary");
+            }
+        }
+        // 以独立测试目录里的偏好核对所有缩略图和悬停预览。测试不显示文件对话框或接触真实桌面。
+        static void VerifyGallery() {
+            string path=Path.GetFullPath(@"build\verify-pictures.json");
+            string separate=Options.LayerPath(path);
+            var current=new Options{Index=12,Enabled=true,Clear=true,ClearStrength=100,ClearFocus=0,
+                TextContrast=2,Motion=true,MotionLevel=76,MotionRate=15,FastAdapter=true};
+            var second=Options.NewLayer();
+            Check(current.Save(path)&&second.Save(separate),"gallery profiles prepared");
+            string before=File.ReadAllText(path),independent=File.ReadAllText(separate);
+            using(var s=new EventWaitHandle(false,EventResetMode.ManualReset))
+            using(var a=new EventWaitHandle(false,EventResetMode.ManualReset))
+            using(var p=new Panel(s,a,path)){
+                p.OpenLauncher();
+                var shelf=p.Find<System.Windows.Controls.Primitives.UniformGrid>("GalleryGrid");
+                var group=p.Find<Grid>("GalleryArea");
+                var footer=p.Find<Grid>("HomeFooter");
+                var modes=p.Find<Grid>("ModeCards");
+                Export(p,@"build\GalleryAll.png");
+                Check(shelf.Children.Count==Art.Count&&shelf.Rows==2&&shelf.Columns==7,"all 14 slots visible together");
+                Check(group.TranslatePoint(new System.Windows.Point(0,0),modes).Y>modes.ActualHeight,"gallery below modes");
+                Check(footer.TranslatePoint(new System.Windows.Point(0,0),group).Y>group.ActualHeight,"gallery clears footer");
+                Check(p.GalleryItem(Art.Local).Tag as string=="empty","local import ready");
+                int expected=Art.Landscapes;
+                var unique=new HashSet<string>();
+                for(int k=0;k<Art.Count;k++){
+                    int index=k==Art.Count-1?Art.Local:expected;
+                    var tile=p.GalleryItem(index);
+                    Check(tile!=null&&shelf.Children[k]==tile&&tile.Visibility==Visibility.Visible,"tile order "+index);
+                    Check(tile.ActualWidth>=106&&tile.ActualHeight>=74,"tile size "+index);
+                    Check(unique.Add(AutomationProperties.GetName(tile)),"unique label "+index);
+                    Check((tile.Tag as string=="chosen")== (index==12),"exactly one check mark "+index);
+                    var pos=tile.TranslatePoint(new System.Windows.Point(),shelf);
+                    Check(pos.X>=0&&pos.Y>=0&&pos.X+tile.ActualWidth<=shelf.ActualWidth+1&&pos.Y+tile.ActualHeight<=shelf.ActualHeight+1,"tile in viewport "+index);
+                    if(index==Art.Local)continue;
+                    var caption=(TextBlock)tile.Template.FindName("TileName",tile);
+                    var text=new TextBlock{Text=caption.Text,FontFamily=caption.FontFamily,FontWeight=caption.FontWeight,FontSize=caption.FontSize};
+                    text.Measure(new System.Windows.Size(Double.PositiveInfinity,Double.PositiveInfinity));
+                    Check(!String.IsNullOrEmpty(caption.Text)&&caption.ActualWidth+1>=text.DesiredSize.Width,"title fits "+index);
+                    var tip=tile.ToolTip as ToolTip;
+                    Check(tip!=null&&tip.Placement==System.Windows.Controls.Primitives.PlacementMode.Top,"hover preview available "+index);
+                    tip.RaiseEvent(new RoutedEventArgs(ToolTip.OpenedEvent));
+                    var zoom=(Border)((StackPanel)((Border)tip.Content).Child).Children[0];
+                    var pixels=((ImageBrush)zoom.Background).ImageSource as BitmapSource;
+                    Check(pixels!=null&&pixels.IsFrozen&&pixels.PixelWidth==688,"high resolution hover preview "+index);
+                    tip.RaiseEvent(new RoutedEventArgs(ToolTip.ClosedEvent));
+                    Check(zoom.Background==tile.Background,"release preview "+index);
+                    expected=CurrentWindow.Step(index,1);
+                }
+                // 浏览所有分类和预览不得写入任何一套偏好，也不能修改当前图。
+                string[] buttons={"GallerySnow","GalleryBase","GalleryVanGogh"};
+                int[][] members={new[]{10,11,12,13},new[]{0,1,2,3},new[]{5,6,7,8,9}};
+                for(int t=0;t<buttons.Length;t++){
+                    ClickHome(p,buttons[t]);
+                    Export(p,@"build\"+buttons[t]+".png");
+                    Check(shelf.Columns==members[t].Length&&shelf.Rows==1,"one row of larger works "+t);
+                    Check(p.Find<Button>("GalleryChoose").Visibility==Visibility.Visible,"import from category "+t);
+                    Check(p.Find<StackPanel>("GalleryActions").TranslatePoint(new System.Windows.Point(),p.Find<Button>("GalleryVanGogh")).X>p.Find<Button>("GalleryVanGogh").ActualWidth,"gallery tools fit "+t);
+                    for(int n=0;n<Art.Count;n++){
+                        bool shown=Array.IndexOf(members[t],n)>=0;
+                        var tile=p.GalleryItem(n);
+                        Check((tile.Visibility==Visibility.Visible)==shown,"filter membership "+t+" "+n);
+                        if(shown)Check(tile.ActualWidth>=155&&tile.ActualHeight>=148,"large artwork "+n);
+                    }
+                }
+                Check(before==File.ReadAllText(path)&&independent==File.ReadAllText(separate),"browse without application or save");
+                // 点击作品不离开启动页，快捷换图与详情页能看到一致的结果。
+                p.GalleryItem(6).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(p.Find<Grid>("LaunchFrame").Visibility==Visibility.Visible&&p.Find<TextBlock>("NowTitle").Text=="星月夜","click remains in gallery");
+                Check(shelf.Columns==5&&p.GalleryItem(6).Tag as string=="chosen","stay in current group");
+                ClickHome(p,"HomePrevious");ClickHome(p,"HomePrevious");
+                Check(Options.Load(path).Index==3&&shelf.Columns==7&&p.GalleryItem(3).Tag as string=="chosen","external cycle reveals new selection");
+                ClickHome(p,"GalleryAll");
+                for(int i=0;i<Art.Count;i++){
+                    if(i==Art.Local)continue;
+                    p.GalleryItem(i).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var o=Options.Load(path);
+                    Check(o.Index==i&&o.Enabled&&o.Motion&&o.FastAdapter&&o.MotionRate==15&&o.MotionLevel==76&&o.Level==100&&o.TextContrast==2,"choose without losing motion "+i);
+                    Check(p.GalleryItem(i).Tag as string=="chosen"&&p.Find<TextBlock>("NowTitle").Text==AutomationProperties.GetName(p.GalleryItem(i)),"active tile and title "+i);
+                }
+                Check(independent==File.ReadAllText(separate),"ordinary selection leaves layer alone");
+                ClickHome(p,"PickOriginal");
+                Check(p.GalleryItem(13).Tag as string!="chosen"&&!Options.Load(path).Enabled,"paused selection hidden");
+                p.GalleryItem(13).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(Options.Load(path).Enabled&&p.GalleryItem(13).Tag as string=="chosen","restore same image with one click");
+                p.GalleryItem(12).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                ClickHome(p,"HomeSettings");
+                Check(p.Find<TextBlock>("ArtName").Text=="静夜冰湖"&&p.Find<Grid>("Mountains").Visibility==Visibility.Visible,"details match current group");
+                p.SwitchStudio(true);p.OpenLauncher();
+                var savedOrdinary=File.ReadAllText(path);
+                ClickHome(p,"GallerySnow");p.GalleryItem(11).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                Check(Options.Load(separate,true).Index==11&&savedOrdinary==File.ReadAllText(path),"layer changes independent");
+            }
+            // 使用项目内图片模拟已经导入的本地槽位，验证重启、暂停恢复与隐私。
+            current.Custom=Path.GetFullPath(@"art\Aurora.png");
+            current.Index=12;current.Enabled=false;
+            Check(current.Save(path),"stored local slot");
+            using(var s=new EventWaitHandle(false,EventResetMode.ManualReset))
+            using(var a=new EventWaitHandle(false,EventResetMode.ManualReset))
+            using(var p=new Panel(s,a,path)){
+                p.OpenLauncher();
+                var local=p.GalleryItem(Art.Local);
+                Check(local.Background is ImageBrush&&local.ToolTip is ToolTip&&local.Tag as string=="paper","saved local image available");
+                Check(p.Find<Button>("GalleryChoose").Content.ToString()=="更换本地图片","replace local image entry");
+                local.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                var o=Options.Load(path);
+                Check(o.Enabled&&o.Index==Art.Local&&o.Custom==current.Custom&&o.Motion,"user image selected");
+                Check(local.Tag as string=="chosen"&&p.Find<TextBlock>("NowTitle").Text=="本地图片","no local path exposed on card");
+            }
+        }
         // 检查明暗主题、字体、时间边界以及设置保存的往返一致性。
         [STAThread]
         static int Main(string[] args) {
             try {
+                VerifyLauncher();
+                VerifyGallery();
+                if(Array.IndexOf(args,"--launcher")>=0){Console.WriteLine("PASS "+count+" launcher checks.");return 0;}
                 string file=Path.GetFullPath(@"build\verify.json");
                 var config=new Options { Night=true, Index=1, Strength=36, Focus=88, Blur=7 };
                 Check(config.Save(file),"Save");

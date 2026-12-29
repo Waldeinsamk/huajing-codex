@@ -24,13 +24,19 @@ namespace Huajing
         public static BitmapSource PaintingThumbnail(int index)
         {
             if (index < Collection || index >= Count) throw new ArgumentOutOfRangeException("index");
+            return LibrarySample(index,408);
+        }
+        // 仅从内置资源生成指定尺寸的样图。悬停不创建全尺寸 Art，也不重新读取本地文件。
+        internal static BitmapSource LibrarySample(int index,int width) {
+            if(index<0||index>=Count||index==Local)throw new ArgumentOutOfRangeException("index");
+            if(width<1||width>1024)throw new ArgumentOutOfRangeException("width");
             using (Stream stream = typeof(Art).Assembly.GetManifestResourceStream(Names[index])) {
                 var thumb = new BitmapImage();
                 thumb.BeginInit();
                 thumb.CacheOption = BitmapCacheOption.OnLoad;
                 thumb.CreateOptions = BitmapCreateOptions.IgnoreColorProfile;
                 thumb.StreamSource = stream;
-                thumb.DecodePixelWidth = 264;
+                thumb.DecodePixelWidth = width;
                 thumb.EndInit();
                 thumb.Freeze();
                 return thumb;

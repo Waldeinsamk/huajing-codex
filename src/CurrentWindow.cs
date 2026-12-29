@@ -1,4 +1,4 @@
-// 花境 2.7。换图入口只发送本机下一张请求，不执行客户端启动、窗口激活或会话切换。
+// 花境 2.9。换图入口只发送本机下一张请求，不执行客户端启动、窗口激活或会话切换。
 using System;
 using System.Diagnostics;
 using System.Windows;
@@ -125,6 +125,7 @@ namespace Huajing {
         // 提示与自动刷新的状态栏分离，防止提示在下一帧消失。只允许用户关闭提示，不关闭客户端。
         internal void ShowGlassNotice(bool active) {
             if(session!=null && !host.IsVisible)ShowPanel();
+            returnAfterNotice="PickLayered";
             CloseMotionOptions();
             if (Find<Grid>("Dialog").Visibility==Visibility.Visible)CloseDialog();
             Find<TextBlock>("GlassNoticeTitle").Text=active?"透明会话已经启动":"请先完全退出 Codex";
@@ -144,7 +145,8 @@ namespace Huajing {
         }
         void CloseGlassNotice() {
             Find<Grid>("GlassNotice").Visibility=Visibility.Collapsed;
-            Find<Button>("TransparentStart").Focus();
+            if(showingLauncher)CheckDesktopPresence();
+            Find<Button>(showingLauncher?returnAfterNotice:"TransparentStart").Focus();
         }
     }
 }
