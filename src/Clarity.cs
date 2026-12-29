@@ -30,17 +30,61 @@ namespace Huajing
         }
 
         // 返回调用方负责释放的预乘 BGRA 图像。取景、模糊、中央淡化和夜间模式沿用原有算法。
-        public static Bitmap Render(Art art, int w, int h, int strength, int blur, int focus, bool night, bool dark, int textContrast=0)
+        public static Bitmap Render(Art art, int w, int h, int strength, int blur, int focus, bool night, bool dark, int textContrast=0,bool adaptive=false)
         {
             if (art == null) throw new ArgumentNullException("art");
             int level = Math.Max(0, Math.Min(100, strength));
             Bitmap image = art.Render(w, h, level == 0 ? 0 : 100, blur, focus, night);
             try
             {
-                if (level > 0) Adjust(image, level, dark, textContrast);
+                if(level>0 && adaptive) AdjustScene(image,level,dark,textContrast);
+                else if (level > 0) Adjust(image, level, dark, textContrast);
                 return image;
             }
             catch { image.Dispose(); throw; }
+        }
+
+        // 只对已裁好的整张壁纸采样。展开冰湖等暗场的层次，控制高光。
+        // 整张图使用受限的透明度保护文字。夜间和原图自带的透明度都按比例保留。
+        private static unsafe void AdjustScene(Bitmap image,int level,bool dark,int style) {
+            int w=image.Width,h=image.Height;
+            int strength=level*((dark?28:33)-4*Math.Max(0,Math.Min(2,style)));
+            var pixels=image.LockBits(new Rectangle(0,0,w,h),ImageLockMode.ReadWrite,PixelFormat.Format32bppPArgb);
+            try {
+                int[] hist=new int[256];int samples=0;
+                for(int y=0;y<h;y+=Math.Max(1,h/96)) {
+                    byte* row=(byte*)pixels.Scan0+y*pixels.Stride;
+                    for(int x=0;x<w;x+=Math.Max(1,w/48)) {
+                        byte* p=row+4*x;
+                        if(p[3]<8)continue;
+                        int lum=(54*p[2]+183*p[1]+19*p[0]+128)>>8;
+                        hist[Math.Min(255,lum*255/p[3])]++;samples++;
+                    }
+                }
+                // 忽略极少数极亮、极暗像素；近乎纯色的图片不作强制拉伸。
+                int lo=0,hi=255,minCount=samples/33,acc=0;
+                while(lo<255&&(acc+=hist[lo])<=minCount)lo++;
+                acc=0;
+                while(hi>0&&(acc+=hist[hi])<=minCount)hi--;
+                if(hi-lo<22){lo=0;hi=255;}
+                var lut=new byte[256];
+                for(int v=0;v<256;v++) {
+                    double stretched=Math.Max(0,Math.Min(255,(v-lo)*255.0/(hi-lo)));
+                    lut[v]=(byte)Math.Round(.26*v+.74*stretched);
+                }
+                for(int y=0;y<h;y++) {
+                    byte* p=(byte*)pixels.Scan0+y*pixels.Stride;
+                    for(int x=0;x<w;x++,p+=4) {
+                        int a=p[3],next=(a*strength+5000)/10000;
+                        if(next==0){*(uint*)p=0;continue;}
+                        for(int channel=0;channel<3;channel++){
+                            int value=a==255?p[channel]:Math.Min(255,(p[channel]*255+a/2)/a);
+                            p[channel]=(byte)((lut[value]*next+127)/255);
+                        }
+                        p[3]=(byte)next;
+                    }
+                }
+            } finally {image.UnlockBits(pixels);}
         }
 
         // 每个颜色分量的定点值含 8 位小数，覆盖系数含 14 位小数。

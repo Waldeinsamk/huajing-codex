@@ -78,8 +78,13 @@ namespace Huajing
             Rect r;
             Require(GetWindowRect(layer, out r), "Layer bounds not available.");
             Rectangle bounds = form.RectangleToScreen(form.ClientRectangle);
-            Require(bounds == Rectangle.FromLTRB(r.Left, r.Top, r.Right, r.Bottom), "Layer geometry mismatch.");
-            Point p = new Point(bounds.Left + bounds.Width / 2, bounds.Top + bounds.Height / 2);
+            // 每个测试窗口的四条边都须与壁纸 HWND 一致，中心和左右两侧均可点穿。
+            Require(bounds==Rectangle.FromLTRB(r.Left,r.Top,r.Right,r.Bottom),"Whole window mismatch");
+            Point p=new Point(bounds.Left+bounds.Width/2,bounds.Top+bounds.Height/2);
+            if(front==null) {
+                Require(WindowFromPoint(new Point(bounds.Left+5,p.Y))==Host,"Left click-through");
+                Require(WindowFromPoint(new Point(bounds.Right-5,p.Y))==Host,"Right click-through");
+            }
             IntPtr expected = front!=null && front.Bounds.Contains(p) ? front.Handle : Host;
             Require(WindowFromPoint(p) == expected, "Center hit test failed.");
             // 部分遮挡时分别检查露在外面的壁纸区域和被邻窗遮住的区域。
@@ -116,12 +121,13 @@ namespace Huajing
         }
 
         // 两扇无所有权关系的临时窗体模拟并排与重叠。它们没有向其他进程发送输入。
-        private static int Run()
+        private static int Run(bool accelerated)
         {
             using (Form form = new Form())
             using (Form peer = new Form())
             using (Overlay overlay = new Overlay())
             {
+                overlay.PreferGpu=accelerated;
                 form.Text = "花境 · 显示测试";
                 Rectangle work=Screen.PrimaryScreen.WorkingArea;
                 form.StartPosition = FormStartPosition.Manual;
@@ -164,6 +170,8 @@ namespace Huajing
                 FocusOwn(peer);
                 Require(GetWindow(peer.Handle,4)==IntPtr.Zero && GetWindow(Host,4)==IntPtr.Zero,"Forms must be independent.");
                 WaitVisible(overlay,1);
+                if(accelerated)Require(overlay.UsesGpu,"DirectComposition fallback 0x"+overlay.GraphicsError.ToString("X8"));
+                Console.WriteLine("Active renderer: "+(overlay.UsesGpu?"DirectComposition":"compatibility"));
                 Verify(form,overlay,1,peer);
                 Console.WriteLine("PASS cold start with sibling foreground, layer below sibling");
 
@@ -246,6 +254,24 @@ namespace Huajing
                 FocusOwn(form);
                 WaitVisible(overlay,2);
                 Verify(form,overlay,3);
+                // 跨越高分辨率阈值后检查纹理与实际窗口是否仍匹配。移动与连续滚动不得触发额外上传。
+                for(int i=0;i<120;i++)overlay.Tick(true,2,Render);
+                Verify(form,overlay,3);
+                if(work.Width>=1740 && work.Height>=940) {
+                    form.Bounds=new Rectangle(work.Left+12,work.Top+12,1700,900);
+                    WaitVisible(overlay,3);
+                    Verify(form,overlay,4);
+                    Require(overlay.UsesGpu==accelerated,"Unexpected renderer change");
+                }
+                int count=renders;
+                overlay.PreferGpu=!accelerated;
+                WaitVisible(overlay,4);
+                Verify(form,overlay,count+1);
+                overlay.PreferGpu=accelerated;
+                WaitVisible(overlay,5);
+                Verify(form,overlay,count+2);
+                layer=overlay.TestLayer;
+                Console.WriteLine("PASS full width, switch renderer, resize, all click-through, 120 stable ticks");
                 FocusOwn(peer);
                 form.Close();
                 Pump(35);
@@ -261,7 +287,7 @@ namespace Huajing
 
         // 独立超时保护只作用于本次测试进程。
         [STAThread]
-        public static int Main()
+        public static int Main(string[] args)
         {
             Thread guard = new Thread(new ThreadStart(delegate
             {
@@ -271,7 +297,7 @@ namespace Huajing
             }));
             guard.IsBackground = true;
             guard.Start();
-            try { return Run(); }
+            try { return Run(Array.IndexOf(args,"--gpu")>=0); }
             catch (Exception error)
             {
                 Console.Error.WriteLine("FAIL " + error.Message);

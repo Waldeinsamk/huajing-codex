@@ -33,11 +33,31 @@ namespace Huajing
         private bool disposed, hasPixels;
         private int imageWidth, imageHeight, imageRevision;
         private int pendingWidth, pendingHeight;
+        private WallpaperSurface surface;
+        private bool preferGpu;
+        private int lastDeviceCheck;
+        internal bool UsesGpu {get{return surface!=null;}}
+        internal int GraphicsError {get;private set;}
+        // 兼容绘制与显卡表面的窗口属性不同，切换时重建花境自己的窗口，不改动目标应用。
+        internal bool PreferGpu {
+            get{return preferGpu;}
+            set {
+                if(value==preferGpu)return;
+                ReleaseLayer();preferGpu=value;GraphicsError=0;
+            }
+        }
         private long retryAfter;
         public string Status { get; private set; }
         public bool Visible { get; private set; }
         // 分层窗口已经在内容下方画了背景，旧模式只跟随普通启动的其余 Codex 窗口。
         public static uint ExcludePid { get; set; }
+        // 在视口原生尺寸和约 1600x900 的纹理预算中取较小值，保留纵横比。
+        // 兼容模式仍按物理宽高直接上传，任一模式都不裁去窗口中央和右侧。
+        internal static Size TextureSize(int width,int height,bool gpu) {
+            if(width<1||height<1)throw new ArgumentOutOfRangeException("width");
+            double scale=gpu?Math.Min(1,Math.Min(1920.0/Math.Max(width,height),Math.Sqrt(1440000.0/width/height))):1;
+            return new Size(Math.Max(1,(int)Math.Round(width*scale)),Math.Max(1,(int)Math.Round(height*scale)));
+        }
         // 复用已有限权路径检查，避免每次经过浏览器窗口都枚举该进程的模块。
         internal static bool IsOrdinaryClient(IntPtr hwnd,uint pid) {
             return IsDesktopClient(hwnd,pid);
@@ -86,6 +106,11 @@ namespace Huajing
             int cloak;
             if (layer!=IntPtr.Zero && DwmGetWindowAttribute(layer,DWMWA_CLOAKED,out cloak,4)==0 && cloak!=0)
                 ReleaseLayer();
+            // 少量定时检查只用于处理显卡重置。稳定显示时不会提交新的墙纸表面。
+            if(surface!=null && unchecked((uint)(Environment.TickCount-lastDeviceCheck))>=4000) {
+                lastDeviceCheck=Environment.TickCount;
+                if(!surface.Available){GraphicsError=unchecked((int)0x887A0005);ReleaseLayer();}
+            }
 
             // 始终置顶的宿主无法由普通窗口覆盖，避免为此提升壁纸的层级。
             if ((GetWindowLongW(target, GWL_EXSTYLE) & WS_EX_TOPMOST) != 0)
@@ -109,9 +134,10 @@ namespace Huajing
             // 绘制可能花费一段时间，上载前再次核对同一窗口、进程和尺寸。
             if (!hasPixels || resized || imageRevision != revision)
             {
-                using (Bitmap bitmap = render(frame.Width, frame.Height))
+                var texture=TextureSize(frame.Width,frame.Height,preferGpu&&GraphicsError==0);
+                using (Bitmap bitmap = render(texture.Width,texture.Height))
                 {
-                    if (bitmap == null || bitmap.Width != frame.Width || bitmap.Height != frame.Height)
+                    if (bitmap == null || bitmap.Width != texture.Width || bitmap.Height != texture.Height)
                         throw new ArgumentException("壁纸尺寸与窗口不一致。");
                     Frame current;
                     if (!CurrentFrame(out current) || current.Width != frame.Width || current.Height != frame.Height)
@@ -120,8 +146,7 @@ namespace Huajing
                         return;
                     }
                     frame = current;
-                    EnsureLayer();
-                    Paint(bitmap, frame);
+                    if(!Submit(bitmap,frame))return;
                     imageWidth = frame.Width;
                     imageHeight = frame.Height;
                     imageRevision = revision;
@@ -243,12 +268,36 @@ namespace Huajing
                 && (long)frame.Width * frame.Height <= 33554432L;
         }
 
-        // 使用系统已有的 STATIC 窗口类。透明穿透、禁用输入、不抢焦点、不进任务栏，不设置宿主所有权。
-        private void EnsureLayer()
+        // 只在花境自有窗口上使用 DirectComposition。设备或接口不可用时恢复全幅兼容模式。
+        private bool Submit(Bitmap bitmap,Frame frame)
+        {
+            if(preferGpu && GraphicsError==0) {
+                try {
+                    EnsureLayer(frame,true);
+                    if(surface==null)surface=new WallpaperSurface(layer);
+                    surface.Paint(bitmap,frame.Width,frame.Height);
+                    lastDeviceCheck=Environment.TickCount;
+                    return true;
+                } catch(Exception error) {
+                    GraphicsError=error.HResult==0 ? -1 : error.HResult;
+                    ReleaseLayer();
+                    // 下个周期按全尺寸重新创建位图，绝不把较小的 GPU 纹理交给旧版上传函数。
+                    return false;
+                }
+            }
+            EnsureLayer(frame,false);
+            Paint(bitmap,frame);
+            return true;
+        }
+
+        // 两条路径都保持透明穿透、禁用输入、不抢焦点、不进任务栏，不设置宿主所有权。
+        private void EnsureLayer(Frame frame,bool direct)
         {
             if (layer != IntPtr.Zero) return;
-            layer = CreateWindowExW(WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE,
-                "STATIC", null, WS_POPUP | WS_DISABLED, 0, 0, 1, 1,
+            uint flags=WS_EX_LAYERED | WS_EX_TRANSPARENT | WS_EX_TOOLWINDOW | WS_EX_NOACTIVATE;
+            if(direct)flags|=WS_EX_NOREDIRECTIONBITMAP;
+            layer = CreateWindowExW(flags,
+                "STATIC", null, WS_POPUP | WS_DISABLED, frame.Left, frame.Top, frame.Width, frame.Height,
                 IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero);
             if (layer == IntPtr.Zero) throw new Win32Exception(Marshal.GetLastWin32Error());
         }
@@ -285,6 +334,12 @@ namespace Huajing
             Frame old;
             bool placed = GetWindowRect(layer, out old) && old.Left == frame.Left && old.Top == frame.Top
                 && old.Width == frame.Width && old.Height == frame.Height;
+            // 当前帧已经确认宿主可见、边界匹配且壁纸就在它上面。稳定滚动时直接复用窗口，
+            // 不再查询第二次客户区与遮挡链。移动、重排、暂停或切桌面依然走下面的完整检查。
+            if(Visible && placed && before==layer && IsWindowVisible(layer)) {
+                Status=GetForegroundWindow()==target?"正在显示":"后台常驻";
+                return;
+            }
             if (!Visible || !IsWindowVisible(layer) || !ordered || !placed)
             {
                 // 仅当上面没有普通窗口时靠到普通窗口带顶部，不把壁纸提升为全局置顶窗口。
@@ -380,6 +435,7 @@ namespace Huajing
         private void ReleaseLayer()
         {
             Hide("已关闭");
+            if(surface!=null){surface.Dispose();surface=null;}
             if (layer != IntPtr.Zero) DestroyWindow(layer);
             layer = IntPtr.Zero;
             hasPixels = false;
@@ -439,6 +495,7 @@ namespace Huajing
 
         // 这些操作仅用于花境自己创建的窗口。
         private const uint WS_POPUP = 0x80000000, WS_DISABLED = 0x08000000, WS_EX_LAYERED = 0x80000,
+            WS_EX_NOREDIRECTIONBITMAP = 0x00200000,
             WS_EX_TRANSPARENT = 0x20, WS_EX_TOOLWINDOW = 0x80, WS_EX_NOACTIVATE = 0x08000000, WS_EX_TOPMOST = 8;
         private const uint SWP_SHOWWINDOW = 0x40, SWP_NOACTIVATE = 0x10, SWP_NOOWNERZORDER = 0x200,
             SWP_NOZORDER = 4, SWP_NOMOVE = 2, SWP_NOSIZE = 1;

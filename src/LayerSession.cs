@@ -31,8 +31,8 @@ namespace Huajing {
         }
         internal uint ClientId {get {return Active ? slot.ReadUInt32(0) : 0;}}
         // 第三个整数标记本次已加载的样式版本。旧通道该位为零，面板不会把它当作新版。
-        // 样式修订号按发布次序递增，独立于产品版本号。25 对应 2.5.0，26 对应 2.5.1。
-        internal const int StyleRevision = 26;
+        // 样式修订号按发布次序递增，28 代表预先调色的全幅静态底图。
+        internal const int StyleRevision = 28;
         internal bool PreviousStyle {get {return Active && slot.ReadInt32(8)<StyleRevision;}}
         // 每次面板刷新只打开一次运行标志，复用同一会话的窗口编号与状态。
         internal Stage ReadState(out uint clientId) {
@@ -117,7 +117,8 @@ namespace Huajing {
             bool success=false;
             WaitHandle[] signals={apply,pause,terminateStyle};
             while(!launch.Client.HasExited) {
-                int request=WaitHandle.WaitAny(signals,220);
+                // 样式确认后或暂停期间减少空闲唤醒。用户操作依然通过信号即时唤醒，无需等待超时。
+                int request=WaitHandle.WaitAny(signals,suspended?1200:channel.Confirmed?750:220);
                 if(launch.Client.HasExited)break;
                 try {
                     if(channel.Broken) {

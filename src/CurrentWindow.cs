@@ -1,4 +1,4 @@
-// 花境 2.5.1。换图入口只发送本机下一张请求，不执行客户端启动、窗口激活或会话切换。
+// 花境 2.7。换图入口只发送本机下一张请求，不执行客户端启动、窗口激活或会话切换。
 using System;
 using System.Diagnostics;
 using System.Windows;
@@ -135,7 +135,7 @@ namespace Huajing {
             // 新面板伴随尚未退出的旧分层窗口时，重新应用壁纸仍只会加载那一版的样式。
             if (active && session!=null && session.PreviousStyle) {
                 Find<TextBlock>("GlassNoticeTitle").Text="当前窗口仍在使用旧版样式";
-                Find<TextBlock>("GlassNoticeBody").Text="保存工作并从菜单或托盘完全退出 Codex，再回来点「透明启动」，就能使用新版的上下文和限额圆环配色。";
+                Find<TextBlock>("GlassNoticeBody").Text="保存工作并从菜单或托盘完全退出 Codex，再回来点「透明启动」，就能使用新版的全幅底图。";
                 Find<TextBlock>("GlassNoticeNote").Text="不必退出这个新版面板。花境不会代你关闭任何窗口。";
             }
             Find<Grid>("GlassNotice").Visibility=Visibility.Visible;

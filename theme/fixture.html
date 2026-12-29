@@ -1,6 +1,6 @@
 <!DOCTYPE html>
 <html data-codex-window-type="electron" data-codex-os="win32" data-theme="light" lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
-<title>花境 2.5.1 · 滚动、文字与圆环预览</title>
+<title>花境 2.7.0 · 静态底图与透明衬底</title>
 <!-- 这些固定样例用于检查 CSS 的命中与布局，不加载实际应用或任何会话。 -->
 <style>
 *{box-sizing:border-box}html,body{margin:0;height:100%;font:16px "Times New Roman",SimSun,serif}
@@ -76,6 +76,8 @@ pre{border-radius:14px;padding:22px;white-space:pre-wrap;font-size:16px;margin:1
 #options,.switches{display:flex;align-items:center;white-space:nowrap}
 #options{overflow-x:auto}
 .switches{gap:6px}
+#scope{font-size:14px;border:1px solid var(--hj-line)}
+#scope[aria-pressed=true]{background:var(--hj-action);color:var(--hj-reverse)}
 .messages-scroll{padding:16px 20px}
 #stage[data-long]{min-height:0;position:relative;overflow:hidden;padding:0}
 #stage[data-long] form{position:absolute;bottom:18px;left:50%;transform:translateX(-50%);z-index:1}
@@ -122,9 +124,9 @@ pre{border-radius:14px;padding:22px;white-space:pre-wrap;font-size:16px;margin:1
         </div>
       </aside>
       <main data-app-shell-main-surface="default">
-        <header data-app-shell-header-toolbar><span>花境 2.5.1　·　固定样例</span>
+        <header data-app-shell-header-toolbar><span>花境 2.7.0　·　固定样例</span>
           <div id="options"><button id="long">长对话</button><button id="home" aria-current="true">首页</button><button id="reader">阅读</button><button id="editor">代码</button><button id="colors">文字与按钮</button></div>
-          <div class="switches"><button id="theme">切换明暗</button></div>
+          <div class="switches"><button id="scope" aria-pressed="true" title="切换到透明衬底">静态底图</button><button id="theme">切换明暗</button></div>
         </header>
         <div data-app-shell-main-pane="true" id="stage">
           <div id="feed" hidden class="thread-scroll-container" tabindex="0" aria-label="120 条本地示例，可上下滚动"></div>
@@ -222,7 +224,7 @@ pre{border-radius:14px;padding:22px;white-space:pre-wrap;font-size:16px;margin:1
       const heading=document.createElement('h2');
       heading.textContent=i===0?'试试上下滚动':title;
       const text=document.createElement('p');
-      text.textContent=i===0?'这里有 120 条固定样例，共用一层阅读底色。可以上下滑动，也可以点击右上角切换明暗。':body;
+      text.textContent=i===0?'在同一段文字上来回滚动，点右上角「静态底图」即可切换为透明衬底。这里有 120 条固定样例，不关联实际会话。':body;
       item.append(label,heading,text);
       if(i%4===2){
         const pre=document.createElement('pre');
@@ -252,16 +254,21 @@ pre{border-radius:14px;padding:22px;white-space:pre-wrap;font-size:16px;margin:1
     component('view').setAttribute('aria-expanded',String(!component('example').hidden));
   };
   // 只更换样例使用的样式，原生滚动位置与表单内容均不需要读写。
-  let dark=true;
+  let dark=true,focusReading=true;
   function selectStyle(){
-    const key=dark?'night':'day';
+    const key=(focusReading?'':'full-')+(dark?'night':'day');
     const link=component('art');
     if(link)link.setAttribute('href',key+'.css');
-    else for(const name of ['night','day']){
+    else for(const name of ['night','day','full-night','full-day']){
       component(name).media=name===key?'all':'not all';
     }
+    // 模式对照不重新创建消息，保留当前滚动位置。
+    component('scope').setAttribute('aria-pressed',String(focusReading));
+    component('scope').textContent=focusReading?'静态底图':'透明衬底';
+    component('scope').title=focusReading?'切换到透明衬底':'切换到静态底图';
   }
   component('theme').onclick=()=>{dark=!dark;selectStyle();};
+  component('scope').onclick=()=>{focusReading=!focusReading;selectStyle();};
   component('long').click();
 </script>
 </body></html>

@@ -120,7 +120,7 @@
             <Image Name="Logo" Width="34" Height="34"/>
             <TextBlock Text="花境" Margin="11,0,14,0" FontFamily="SimSun" FontSize="25" FontWeight="Bold" VerticalAlignment="Center"/>
             <Border Width="1" Height="17" Background="#D6DEDB"/>
-            <TextBlock Text="Codex 壁纸  2.5.1" Margin="14,0,0,0" Foreground="#526966" FontFamily="Times New Roman, SimSun" FontSize="16" VerticalAlignment="Center"/>
+            <TextBlock Text="Codex 壁纸  2.7.0" Margin="14,0,0,0" Foreground="#526966" FontFamily="Times New Roman, SimSun" FontSize="16" VerticalAlignment="Center"/>
           </StackPanel>
           <!-- 所有换图操作都针对当前窗口。无需再次启动客户端。 -->
           <Border Background="#E6EEEB" CornerRadius="12" Padding="4" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -316,7 +316,12 @@
           <Border Grid.Column="2" CornerRadius="14" BorderThickness="1" BorderBrush="#DFE7E4" Background="White" Padding="21,15">
             <StackPanel>
               <Grid Height="30">
-                <TextBlock Name="PageHeading" Text="显示效果" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <TextBlock Name="PageHeading" Text="显示效果" FontSize="17" FontWeight="SemiBold" VerticalAlignment="Center" HorizontalAlignment="Left"/>
+                <!-- 两种启动方式都铺满窗口。此开关只切换绘制策略，保留原有阅读设置。 -->
+                <StackPanel Name="ScrollControl" Orientation="Horizontal" HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0,0,0">
+                  <Label Target="{Binding ElementName=ScrollFirst}" FontSize="12" Foreground="#335955" Padding="0,0,6,0" Content="全幅优化" VerticalAlignment="Center"/>
+                  <CheckBox Name="ScrollFirst" Style="{StaticResource Switch}" AutomationProperties.Name="全幅优化"/>
+                </StackPanel>
                 <Button Name="Default" HorizontalAlignment="Right" Content="重置参数" Padding="5,3" FontSize="12" Foreground="#0C706A" />
               </Grid>
               <!-- 极简分层只显示说明。普通透明叠加保留原来的全区清晰开关。 -->

@@ -2,26 +2,28 @@
 
 为 Windows 版 Codex 提供静态壁纸和独立的中文设置面板。切换壁纸时，当前窗口、对话和输入位置保持不变。
 
-**2.5.1** · Windows x64 · .NET Framework 4.8 · C# / WPF
+**2.7.0** · Windows x64 · .NET Framework 4.8 · C# / WPF
 
-[下载 Windows 便携版](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.5.1/Huajing-2.5.1-windows-x64.zip) · [版本说明](https://github.com/Waldeinsamk/huajing-codex/releases/tag/v2.5.1) · [SHA-256 校验文件](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.5.1/Huajing-2.5.1-windows-x64.zip.sha256)
+[下载 Windows x64 便携包](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.7.0/Huajing-2.7.0-windows-x64.zip) · [更新说明](https://github.com/Waldeinsamk/huajing-codex/releases/tag/v2.7.0) · [SHA-256 校验文件](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.7.0/Huajing-2.7.0-windows-x64.zip.sha256)
 
-**本次更新**　上下文已用量显示为绿色进度弧，剩余额度显示为蓝色进度弧。两种主题都强化了底环和进度的对比，保留原生低额度提醒、分段显示及悬停提示。
+**全幅优化** 默认开启。壁纸随 Codex 的窗口尺寸铺满整个工作区。普通启动优先使用 DirectComposition 静态合成，图形设备不可用时自动回退到全幅兼容绘制。透明分层预先调整壁纸明暗，文字下仍可见完整风景。可以随时关闭优化，对比同一张图片在两种绘制方式下的滚动手感。
 
-![极简壁纸设置面板，示例内容来自离线测试](极简壁纸设置.png)
+![花境 2.7.0 · 静夜冰湖全幅预览](静夜冰湖-全幅预览.png)
 
 ## 下载与使用
 
-在本仓库的 **Releases** 中下载 `Huajing-2.5.1-windows-x64.zip`，解压后运行 `花境.exe`。请把 `花境一键切换.exe` 和主程序留在同一目录。
+打开对应版本的 Windows x64 便携包，完整解压后运行 `花境.exe`。请把 `花境一键切换.exe` 和主程序留在同一目录。
 
 | 入口 | 使用方式 |
 | --- | --- |
 | 普通叠加 | 在已打开的 Codex 窗口上显示壁纸。可以打开「全区清晰」来增强文字对比度 |
-| 透明启动 | 保存工作并完全退出 Codex，再点花境右下角的「透明启动」。每个工作区只显示一张底图，正文共用半透明底色 |
+| 透明启动 | 保存工作并完全退出 Codex，再点花境右下角的「透明启动」。正文显示经过明暗保护的完整静态壁纸，关闭「全幅优化」可切换到透明阅读衬底 |
 | 一键切换 | 点击缩略图、使用托盘菜单，或给配套切换器的桌面快捷方式设置 **Ctrl + Alt + J** |
 | 暂停与恢复 | 使用花境右上角的开关，或重新选择壁纸 |
 
 极简分层移除了毛玻璃、渐变和逐条消息的装饰层，保留阅读衬底、输入框、选中文字和「查看变更」按钮的对比度。内置 13 幅壁纸，包括极光雪山、星月夜、盛开的杏花等，也可以选用本地图片。
+
+![透明分层中的正文和选区示意](静夜冰湖-阅读预览.png)
 
 ## 运行方式与隐私
 
@@ -46,4 +48,4 @@ macOS 用户可参考 [macOS 普通叠加模式（实验性）](macos/README.md)
 
 [使用与升级说明](花境使用说明.md) · [开发与验证说明](开发说明.md) · [壁纸来源与生成记录](Artwork.md)
 
-下载后可在浏览器中打开 `文字与按钮预览.html`，查看完全离线的长对话、代码和选区样例。
+下载后可在浏览器中打开 `文字与按钮预览.html`，直接切换两种显示方式，对比同一段离线长对话、代码和选区样例。

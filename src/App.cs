@@ -20,7 +20,7 @@ using GdiFormat = System.Drawing.Imaging.PixelFormat;
 [assembly: AssemblyTitle("花境 · Codex 壁纸")]
 [assembly: AssemblyProduct("花境")]
 [assembly: AssemblyDescription("Windows 本地壁纸伴侣")]
-[assembly: AssemblyVersion("2.5.1.0")]
+[assembly: AssemblyVersion("2.7.0.0")]
 
 namespace Huajing
 {
@@ -28,8 +28,10 @@ namespace Huajing
     {
         // 信号仅限当前 Windows 登录会话，无网络服务、后台指令或内容传输。
         const string Prefix = @"Local\Huajing.Codex.v1.";
-        const string PanelVersion = Prefix + "Panel251";
+        const string PanelVersion = Prefix + "Panel270";
         readonly EventWaitHandle reopen, rendered;
+        EventWaitHandle accelerated;
+        bool seenGpu;
         readonly Overlay layer = new Overlay();
         // 每个启动方式单独记忆。切换面板不影响普通版正在显示的图片。
         readonly Options classic, layered;
@@ -78,7 +80,7 @@ namespace Huajing
                             if (EventWaitHandle.TryOpenExisting(PanelVersion,out current)) {
                                 using(current) signal.Set();
                             } else {
-                                MessageBox.Show("旧版花境还在运行。请保存工作并完全退出 Codex，右击托盘白花选择「退出花境」，再打开花境 2.5.1 并点「透明启动」。\n\n本次操作不会关闭你的对话，也不会自动重启。","花境 2.5.1 · 等待切换版本",MessageBoxButton.OK,MessageBoxImage.Information);
+                                MessageBox.Show("旧版花境还在运行。普通叠加请退出旧版花境，再打开花境 2.7.0。透明分层请先保存工作并完全退出 Codex，再退出旧花境，从新版点「透明启动」。\n\n本次操作不会关闭你的对话，也不会自动重启。","花境 2.7.0 · 等待切换版本",MessageBoxButton.OK,MessageBoxImage.Information);
                             }
                         }
                         return 0;
@@ -157,10 +159,11 @@ namespace Huajing
         }
 
         // 将预乘像素复制为独立的 WPF 图片，缩略图不持有 GDI 对象和外部文件。
-        static BitmapSource Image(Art item, int w, int h, int strength, int blur, int focus, bool dim, bool clear=false, bool dark=false, int contrast=0,int anchor=50,bool background=false)
+        static BitmapSource Image(Art item, int w, int h, int strength, int blur, int focus, bool dim, bool clear=false, bool dark=false, int contrast=0,int anchor=50,bool background=false,bool adaptive=false,int protection=0)
         {
-            using (var bitmap = clear ? Clarity.Render(item,w,h,strength,blur,focus,dim,dark,contrast) :
+            using (var bitmap = clear ? Clarity.Render(item,w,h,strength,blur,focus,dim,dark,contrast,adaptive) :
                     item.Render(w,h,strength,blur,focus,dim,anchor,background)) {
+                if(protection>0)Art.ReadingTone(bitmap,dark,protection);
                 var data = bitmap.LockBits(new Drawing.Rectangle(0,0,w,h),Drawing.Imaging.ImageLockMode.ReadOnly,GdiFormat.Format32bppPArgb);
                 try {
                     var src = BitmapSource.Create(w,h,96,96,PixelFormats.Pbgra32,null,data.Scan0,data.Stride*h,data.Stride);
@@ -306,6 +309,7 @@ namespace Huajing
             Find<Button>("Default").Click += delegate {
                 var original = editingLayer?Options.NewLayer():new Options();
                 original.Clear=opt.Clear;
+                opt.ScrollFirst=original.ScrollFirst;
                 if(editingLayer) opt.Anchor=original.Anchor;
                 opt.Level=original.Level; opt.Blur=original.Blur; opt.Fade=original.Fade; opt.Night=original.Night;
                 if (opt.Clear) opt.TextContrast=original.TextContrast;
@@ -325,6 +329,12 @@ namespace Huajing
             Find<CheckBox>("ClearMode").Click+=delegate {
                 opt.Clear=Find<CheckBox>("ClearMode").IsChecked==true;
                 ValuesToUI(); Changed();
+            };
+            // 切换全幅显示方案只改合成方式，保留壁纸和原本的阅读参数。
+            Find<CheckBox>("ScrollFirst").Click+=delegate {
+                if(starting)return;
+                opt.ScrollFirst=Find<CheckBox>("ScrollFirst").IsChecked==true;
+                ValuesToUI(); Changed(); Save();
             };
             foreach (var key in new string[]{"Strength","Blur","Focus"})
                 Find<Slider>(key).ValueChanged += delegate { ReadControls(); };
@@ -364,15 +374,18 @@ namespace Huajing
         void ValuesToUI()
         {
             bool prior = starting; starting = true;
-            Find<Slider>("Focus").Minimum=editingLayer?60:0;
-            Find<Slider>("Focus").Maximum=editingLayer?96:100;
+            var focus=Find<Slider>("Focus");
+            focus.Minimum=0;focus.Maximum=100;
+            focus.Minimum=editingLayer?60:0;
+            focus.Maximum=editingLayer?96:100;
+            Find<CheckBox>("ScrollFirst").IsChecked=opt.ScrollFirst;
             Find<CheckBox>("Enabled").IsChecked=opt.Enabled;
             Find<CheckBox>("ClearMode").IsChecked=opt.Clear;
             Find<CheckBox>("Night").IsChecked=opt.Night;
             Find<CheckBox>("Serif").IsChecked=opt.Serif;
             Find<Slider>("Strength").Value=opt.Level;
             Find<Slider>("Blur").Value=opt.Blur;
-            Find<Slider>("Focus").Value=opt.Fade;
+            focus.Value=opt.Fade;
             starting=prior;
         }
         void ReadControls()
@@ -394,7 +407,8 @@ namespace Huajing
             if (mode==2) mode=lastMode;
             night=opt.NightAt(DateTime.Now);
             RefreshLabels();
-            if (!repaint.IsEnabled) repaint.Start();
+            // 面板收在托盘时只更新实际壁纸。下次打开面板再绘制预览，避免两次缩放。
+            if ((session==null || host.IsVisible) && !repaint.IsEnabled) repaint.Start();
             autosave.Stop(); autosave.Start();
         }
         void Save()
@@ -436,7 +450,7 @@ namespace Huajing
             hint.Text=opt.Clear?detail[opt.TextContrast]:(opt.Strength>60?"高浓度可能遮挡界面，可开启全区清晰。":"文字不够清晰时，可调高阅读区淡化。");
             Find<TextBlock>("StrengthText").Text=opt.Level+"%";
             Find<TextBlock>("BlurText").Text=opt.Blur.ToString();
-            Find<TextBlock>("FocusText").Text=opt.Fade+"%";
+            Find<TextBlock>("FocusText").Text=(opt.Fade)+"%";
             Find<TextBlock>("NightHint").Text=night ? "当前已降低 35% 浓度" : "22:00 – 07:00  降低 35% 浓度";
             StudioLabels();
             Find<TextBlock>("ArtName").Text=names[opt.Index];
@@ -462,7 +476,8 @@ namespace Huajing
             else if (warning.Length!=0) text=warning;
             else if (editingLayer) text=ThemeMessage();
             else if (!opt.Enabled) text="壁纸已暂停。打开右上角开关即可恢复。";
-            else text="普通叠加  ·  "+names[classic.Index]+"  ·  "+(pending?"正在保存":layer.Visible?"透明分层尚未开启":"透明分层需从右侧手动启动");
+            else text="整窗壁纸  ·  "+names[classic.Index]+"  ·  "+(pending?"正在保存":!layer.Visible?"等待 Codex 窗口":
+                layer.UsesGpu?"显卡合成":layer.GraphicsError!=0?"显卡合成不可用，已切换为兼容绘制":"兼容绘制");
             Find<TextBlock>("Status").Text=text;
             Find<System.Windows.Shapes.Ellipse>("StateDot").Fill=Paint(
                 saveError||warning.Length!=0?"#B3701F":(opt.Enabled?"#18847B":"#96A2A0"));
@@ -485,6 +500,8 @@ namespace Huajing
             TextElementColor(mock,dark?Brushes.White:Brushes.Black);
             Find<Border>("Composer").Background=Paint(dark?"#303134":"#FCFCFC");
             var img=Find<WpfImage>("Preview");
+            // 所有方案使用完整窗口，不再根据旧版宽度裁掉中间和右侧。
+            img.Width=Double.NaN;img.HorizontalAlignment=HorizontalAlignment.Stretch;
             Find<TextBlock>("ArtMeta").Text=WhichGroup(opt.Index)==1 ? credits[opt.Index-Art.Collection] :
                 (mode==2 ? "原图" : "模拟预览");
             if (StudioPreview(mock,img,dark)) return;
@@ -496,7 +513,7 @@ namespace Huajing
                 img.Source=Image(art,w,h,100,0,0,false);
             }
             else if (!opt.Enabled) img.Source=null;
-            else img.Source=Image(art,1032,580,opt.Level,opt.Blur,opt.Fade,night,opt.Clear,dark,opt.TextContrast);
+            else img.Source=Image(art,1032,580,opt.Level,opt.Blur,opt.Fade,night,opt.Clear,dark,opt.TextContrast,50,false,true);
         }
         static void TextElementColor(Grid parent,Brush brush) {
             System.Windows.Documents.TextElement.SetForeground(parent,brush);
@@ -521,7 +538,15 @@ namespace Huajing
                     RefreshLabels(); if (host.IsVisible) Preview();
                 }
                 // 分层窗口已由内嵌样式负责。暂停普通叠加的进程搜索，切回普通模式后恢复。
+                layer.PreferGpu=classic.ScrollFirst&&!editingLayer;
                 layer.Tick(classic.Enabled && !editingLayer,revision,Draw);
+                // 简单回执只表示当前显示的是整窗显卡合成，不包含路径、窗口或聊天数据。
+                bool nowGpu=layer.Visible&&layer.UsesGpu;
+                if(seenGpu!=nowGpu) {
+                    seenGpu=nowGpu;
+                    if(nowGpu)accelerated.Set();else accelerated.Reset();
+                    lastStatus="";
+                }
                 if (layer.Status!=lastStatus) {
                     lastStatus=layer.Status;
                     tray.Text="花境 · "+names[opt.Index]+" · "+(editingLayer?"分层":lastStatus);
@@ -541,14 +566,16 @@ namespace Huajing
         Drawing.Bitmap Draw(int w,int h) {
             // 开启全区清晰时，标题和侧栏也使用保护后的样式。
             bool dim=classic.NightAt(DateTime.Now);
-            if (classic.Clear) return Clarity.Render(oldArt,w,h,classic.Level,classic.Blur,classic.Fade,dim,hostDark,classic.TextContrast);
-            return oldArt.Render(w,h,classic.Strength,classic.Blur,classic.Focus,dim);
+            // 两种后端使用相同的取景和色调，以便在同一窗口对比滑动手感。
+            return classic.Clear?Clarity.Render(oldArt,w,h,classic.Level,classic.Blur,classic.Fade,dim,hostDark,classic.TextContrast,true):
+                oldArt.Render(w,h,classic.Strength,classic.Blur,classic.Focus,dim);
         }
 
         // 托盘左键展开，右键可暂停或直接选取任一内置壁纸。
         internal void Start(bool silent)
         {
             session=new LayerSession();
+            accelerated=new EventWaitHandle(false,EventResetMode.ManualReset,Prefix+"FullGpu");
             FollowActive(true);
             icon = Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
             tray.Icon=icon;
@@ -595,6 +622,7 @@ namespace Huajing
             Preview();
         }
         void HidePanel() {
+            repaint.Stop();
             if (Find<Grid>("Dialog").IsVisible) CloseDialog();
             if (Find<Grid>("GlassNotice").IsVisible) CloseGlassNotice();
             Save();
@@ -620,6 +648,7 @@ namespace Huajing
             tray.Visible=false; tray.Dispose(); menu.Dispose();
             if (icon!=null) icon.Dispose();
             if(session!=null)session.Dispose();
+            if(accelerated!=null){accelerated.Reset();accelerated.Dispose();}
             oldArt.Dispose();themeArt.Dispose();
         }
     }

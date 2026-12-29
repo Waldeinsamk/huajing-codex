@@ -19,7 +19,8 @@ namespace Huajing {
         bool nowStarting;
         bool oldDim;
         Art previewArt;
-        int previewAnchor=-1;
+        int previewAnchor=-1,previewProtection=-1;
+        bool previewDark;
         BitmapSource clearPreview;
         string CurrentFile {get {return editingLayer ? Options.LayerPath(savePath):savePath;}}
 
@@ -54,7 +55,7 @@ namespace Huajing {
             Find<Button>("LayerHelp").Click+=delegate {
                 MessageBox.Show(host,
                     "点击壁纸库的图片即可在当前窗口换图。桌面的花境快捷键也只会换图。\n\n"+
-                    "极简壁纸只提供一张静态底图。「选区」页用固定示例展示上下文和限额圆环。实际进度与提示由 Codex 提供，花境不读取用量。\n\n"+
+                    "全幅优化始终铺满整个 Codex 窗口。普通模式优先用显卡合成，不可用时自动退回兼容绘制。分层模式会事先调整整幅图片的明暗，正文不再覆盖纯色板。关闭此项可以对比原版整窗效果。\n\n"+
                     "可选的单窗口分层启动仅在 Codex 完全退出时可用，使用独立桌面配置，首次可能需要登录。普通启动时仍支持原来的透明叠加。\n\n"+
                     "花境用新进程继承的本机匿名调试管道加载内嵌样式。这一接口权限较高，花境不开放调试端口，不截屏，不请求聊天内容或登录数据。\n\n"+
                     "右上角可移除或恢复当前模式的样式。「退出花境」会撤去效果，但保留维持通道的辅助进程，直到分层版 Codex 完全退出。请不要强制结束辅助进程，以免关联窗口跟着退出。",
@@ -84,6 +85,10 @@ namespace Huajing {
         // 原生分层的参数对应背景、面板和图片取景，亮度与衬底设置独立保存。
         void StudioLabels() {
             bool on=editingLayer;
+            var fast=Find<CheckBox>("ScrollFirst");
+            fast.IsEnabled=!on||session==null||!session.PreviousStyle;
+            fast.ToolTip=on?"开启后把阅读明暗合进单张底图，关闭恢复半透明阅读衬底。":
+                "开启后优先由显卡合成完整壁纸。关闭后使用兼容绘制，覆盖范围不变。";
             Find<TextBlock>("PageHeading").Text=on?"透明分层":"普通叠加";
             RefreshStartButton();
             Find<TextBlock>("ClearLabel").Text=on?"极简壁纸":"全区清晰";
@@ -95,11 +100,12 @@ namespace Huajing {
             Find<Grid>("ContrastRow").Margin=new Thickness(0,on?16:3,0,on?7:0);
             Find<Button>("LayerHelp").Visibility=on?Visibility.Visible:Visibility.Collapsed;
             Find<Slider>("Blur").ToolTip="调整普通叠加壁纸的模糊程度。";
-            Find<TextBlock>("FocusLabel").Text=on?"阅读衬底":"阅读区淡化";
+            Find<TextBlock>("FocusLabel").Text=on?(opt.ScrollFirst?"文字保护":"阅读衬底"):"阅读区淡化";
             Find<TextBlock>("ToneLabel").Text=on?"图片取景":"文字对比";
             Find<TextBlock>("NightLabel").Text=on?"夜间压暗背景":"夜间自动减淡";
             Find<Slider>("Strength").ToolTip=on?"只改变背景亮度，文字保持独立。":"关闭全区清晰时，高浓度可能遮住内容。";
-            Find<Slider>("Focus").ToolTip=on?"提高后侧栏和正文底色更实，代码区始终保持高对比度。":"调高后中央区域的壁纸更淡。";
+            Find<Slider>("Focus").ToolTip=on?(opt.ScrollFirst?"调高后收敛底图明暗，图案仍然可见。":"提高后侧栏和正文底色更实。"):
+                "0% 表示全幅同浓度。调高后中央区域的壁纸更淡。";
             Find<Grid>("ContrastRow").ToolTip=on?"当分屏或窗口比例变化时，优先保留图片左边、中央或右边。":"减少壁纸对字色的干扰，不识别文字。";
             string[] labels=on?new[]{"靠左","居中","靠右"}:new[]{"原样","增强","更强"};
             for (int i=0;i<3;i++) {
@@ -119,12 +125,15 @@ namespace Huajing {
             action.ToolTip=on?"仅刷新已连接的工作区样式，不打开窗口。":"复制纯色主题，按需导入。";
             action.IsEnabled=!on||!nowStarting;
             if (on) {
-                Find<TextBlock>("ClearNote").Text="单张静态壁纸，正文共用一层底色。";
+                Find<TextBlock>("ClearNote").Text=!fast.IsEnabled?"下次透明启动后可用。":
+                    opt.ScrollFirst?"整窗铺图，预先调整图片明暗。":"整窗透图，正文共用一层阅读衬底。";
                 Find<TextBlock>("StrengthLabel").Text="风景亮度";
                 Find<TextBlock>("FocusNote").Text="分屏时可选择优先保留的画面区域。";
                 Find<TextBlock>("FocusNote").Foreground=Paint("#526E6A");
                 Find<TextBlock>("NightHint").Text=night?"夜间调光中":"22:00 – 07:00  仅压暗壁纸";
                 Find<Grid>("ContrastRow").Visibility=Visibility.Visible;
+            }else if(opt.Clear) {
+                Find<TextBlock>("ClearNote").Text="壁纸铺满整个窗口，保护文字对比。";
             }
             foreach(string label in new[]{"Strength","Blur","Focus","Night"})
                 AutomationProperties.SetName(Find<FrameworkElement>(label),Find<TextBlock>(label+"Label").Text);
@@ -152,7 +161,7 @@ namespace Huajing {
                 case LayerSession.Stage.Starting:return "正在连接新启动的分层窗口…";
                 case LayerSession.Stage.Waiting:return "等待工作区加载，登录页面不显示壁纸。";
                 case LayerSession.Stage.Applied:return "样式已送达  ·  进入工作区后可点右侧重新应用";
-                case LayerSession.Stage.Confirmed:return "极简壁纸  ·  "+names[layered.Index]+"  ·  无滤镜";
+                case LayerSession.Stage.Confirmed:return "整窗壁纸  ·  "+names[layered.Index]+"  ·  "+(layered.ScrollFirst?"静态底图":"透明衬底");
                 case LayerSession.Stage.Paused:return "已暂停，点击右侧按钮恢复分层样式。";
                 case LayerSession.Stage.Restored:return "已还原界面，点击缩略图恢复当前壁纸。";
                 case LayerSession.Stage.Failed:return "样式加载未完成，请重试或使用旧版叠加。";
@@ -205,7 +214,7 @@ namespace Huajing {
             selection.SelectionTextBrush=Paint(colors.Reverse);
             selection.Foreground=Paint(colors.Ink);
             DrawSampleSelection();
-            Find<Border>("SampleBubble").Background=Tint(dark?"#29445f":"#d4e9f8",dark?.88:.96);
+            Find<Border>("SampleBubble").Background=Tint(dark?"#29445f":"#d4e9f8",opt.ScrollFirst?1:dark?.88:.96);
             Find<Border>("SampleSummary").Background=Brushes.Transparent;
             Find<Border>("SampleProjects").Background=Find<Border>("SampleUndoBox").Background=Paint(colors.Control);
             Find<TextBlock>("SampleUndo").Foreground=Paint(colors.Muted);
@@ -216,7 +225,7 @@ namespace Huajing {
             review.Foreground=Paint(colors.Reverse);
             Find<System.Windows.Shapes.Path>("SampleLaptop").Stroke=Find<System.Windows.Shapes.Path>("SampleFolder").Stroke=Paint(colors.Ink);
             var draft=Find<Border>("SampleDraft");
-            draft.Background=Tint(baseColor,LayerTheme.Input(opt));
+            draft.Background=opt.ScrollFirst?Paint(dark?"#132438":"#f5f9fc"):Tint(baseColor,LayerTheme.Input(opt));
             draft.BorderBrush=Paint(edge);
             Find<TextBlock>("SamplePlaceholder").Foreground=Paint(colors.Soft);
         }
@@ -251,23 +260,26 @@ namespace Huajing {
             front.Source=null;
             TextElementColor(mock,Paint(ink));
             ColorSampleMeters(dark);
-            if(previewArt!=art || previewAnchor!=opt.Anchor) {
-                clearPreview=Image(art,1032,580,100,0,0,false,false,false,0,opt.Anchor,true);
+            // 与正式工作区共用调色算法；只在图片、明暗或取景改变时重新生成预览。
+            int protection=opt.ScrollFirst?opt.Focus:0;
+            if(previewArt!=art || previewAnchor!=opt.Anchor || previewProtection!=protection || previewDark!=dark) {
+                clearPreview=Image(art,1032,580,100,0,0,false,false,dark,0,opt.Anchor,true,false,protection);
                 previewAnchor=opt.Anchor;previewArt=art;
+                previewProtection=protection;previewDark=dark;
             }
             back.Source=opt.Enabled?clearPreview:null;
             mock.Background=Tint(baseColor,opt.Enabled?LayerTheme.Shade(opt,night):1);
-            rail.Background=Tint(baseColor,LayerTheme.Rail(opt));
-            backdrop.Background=Tint(baseColor,LayerTheme.Paper(opt));
+            rail.Background=Tint(baseColor,opt.ScrollFirst?.18:LayerTheme.Rail(opt));
+            backdrop.Background=opt.ScrollFirst?Brushes.Transparent:Tint(baseColor,LayerTheme.Paper(opt));
             samples.Background=Tint(baseColor,.84);
-            composer.Background=Tint(baseColor,LayerTheme.Input(opt));
+            composer.Background=opt.ScrollFirst?Paint(dark?"#132438":"#f5f9fc"):Tint(baseColor,LayerTheme.Input(opt));
             read.Background=Brushes.Transparent;
-            code.Background=Tint(dark?"#060F1D":"#FAFCFF",LayerTheme.Editor(opt));
+            code.Background=Tint(dark?"#060F1D":"#FAFCFF",opt.ScrollFirst?1:LayerTheme.Editor(opt));
             composer.BorderBrush=code.BorderBrush=Paint(edge);
             read.BorderBrush=Brushes.Transparent;
             Find<TextBlock>("SampleSelector").Foreground=Paint(dark?"#9AF3D3":"#09654F");
             Find<TextBlock>("SampleCss").Foreground=Paint(dark?"#B8D9FF":"#254C9A");
-            Find<TextBlock>("SampleCss").Text="    background: rgb("+(dark?"10 20 36":"240 246 251")+" / "+opt.Focus+"%);";
+            Find<TextBlock>("SampleCss").Text=opt.ScrollFirst?"    background: transparent;":"    background: rgb("+(dark?"10 20 36":"240 246 251")+" / "+opt.Focus+"%);";
             Find<TextBlock>("SampleInk").Text="    color: "+ink+";";
             Find<TextBlock>("SampleInk").Foreground=Paint(dark?"#FFDAA2":"#823808");
             if(sample==3)ColorSample(dark,baseColor,edge);

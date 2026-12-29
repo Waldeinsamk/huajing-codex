@@ -98,12 +98,32 @@ namespace Huajing {
             using(var image=new Bitmap(data)) {
                 Check(image.Width>0 && image.Height>0 && Math.Max(image.Width,image.Height)<=2560,"full wallpaper, bounded dimensions");
                 if(opt.Index==10)Check(image.Width>=1500,"Aurora resolution preserved");
+                // 从输出壁纸本身采样，不接触窗口。正文透图时检查高光、暗部和文字对比。
+                double ink=RoleLuma(css,"ink"),soft=RoleLuma(css,"soft"),minimum=100,secondary=100;
+                for(int y=0;y<image.Height;y+=13)for(int x=0;x<image.Width;x+=13){
+                    double light=Luma(image.GetPixel(x,y),0);
+                    minimum=Math.Min(minimum,(Math.Max(ink,light)+.05)/(Math.Min(ink,light)+.05));
+                    secondary=Math.Min(secondary,(Math.Max(soft,light)+.05)/(Math.Min(soft,light)+.05));
+                }
+                Check(minimum>=5.5&&secondary>=4,"photo text contrast "+opt.Index+" "+minimum+" "+secondary);
             }
-            // 验证阅读亮度与边距不触发图片改变，历史 Blur 值也不能重新启用玻璃。
+            // 滚动区域没有遮挡壁纸的纯色板，代码、输入框和气泡使用独立底色。
+            Check(opt.ScrollFirst&&css.Contains("--hj-page: transparent"),"full photo under text");
+            foreach(string role in new[]{"composer","code","accent-bg"})
+                Check(RoleRatio(css,"ink",role)>=7,"opaque "+role);
+            opt.ScrollFirst=false;
+            string full=maker.Style(opt,false,false);
+            Check(full.Contains("--hj-page: rgba(var(--hj-ground),0.78)")&&full.Contains("--hj-composer: rgba(var(--hj-ground),0.7)")&&
+                full.Contains("--hj-code: rgba(")&&ImageData(full,"jpeg")!=jpeg,"full mode restores 2.5.1 transparency");
+            if(opt.Index==Art.Landscapes) File.WriteAllText(opt.Dark?@"build\full-night.css":@"build\full-day.css",full);
+            opt.ScrollFirst=true;
+            // 取景和历史模糊参数不改变主图。文字保护变化时才更新底图明暗。
             opt.Blur=24;Check(css==maker.Style(opt,false,false),"ignore old blur");
-            opt.Blur=0;opt.Focus=90;opt.Anchor=0;
+            opt.Blur=0;opt.Anchor=0;
             string left=maker.Style(opt,false,false);
-            Check(ImageData(left,"jpeg")==jpeg&&left.Contains("0% 49% / cover")&&left.Contains("--hj-page: rgba(var(--hj-ground),0.9)"),"same image for crop / paper");
+            Check(ImageData(left,"jpeg")==jpeg&&left.Contains("0% 49% / cover")&&left.Contains("--hj-page: transparent"),"keep same image when cropping");
+            opt.Focus=90;
+            Check(ImageData(maker.Style(opt,false,false),"jpeg")!=jpeg,"bake text protection");
             opt.Anchor=50;opt.Focus=78;
             Check(css==maker.Style(opt,false,false),"reversible");
         }
@@ -199,6 +219,14 @@ namespace Huajing {
                     if(id==Art.Local) continue;
                     using(var painting=new Art(id,"")) foreach(bool dark in new[]{false,true}){
                         int paper=dark?0x181818:0xF5F3EE, ink=dark?0xFFFFFF:0x1D1B16, secondary=dark?0xACACAC:0x605F5C;
+                        // 用全幅画布检查每张图四周和中央的一致性、明暗主题与夜间减淡。
+                        using(var band=Clarity.Render(painting,480,270,100,0,0,false,dark,2,true))
+                        using(var nightBand=Clarity.Render(painting,480,270,100,0,0,true,dark,2,true)) {
+                            int alpha=band.GetPixel(40,120).A;
+                            Check(alpha>0&&alpha<=(dark?51:64)&&nightBand.GetPixel(40,120).A<alpha,"full contrast limit "+id);
+                            Check(band.GetPixel(479,269).A==alpha&&band.GetPixel(240,135).A==alpha&&band.GetPixel(0,0).A==alpha,"four sides and center "+id);
+                            Check(Contrast(band,ink,paper)>7,"full text contrast "+id);
+                        }
                         using(var original=Clarity.Render(painting,320,242,100,0,0,false,dark,0))
                         using(var medium=Clarity.Render(painting,320,242,100,0,0,false,dark,1))
                         using(var high=Clarity.Render(painting,320,242,100,0,0,false,dark,2)) {
@@ -282,12 +310,19 @@ namespace Huajing {
                     Check(panel.Find<TextBlock>("StrengthText").Text=="1%","slider minimum");
                     panel.Find<Slider>("Strength").Value=41;
                     panel.Find<Slider>("Blur").Value=13;
+                    var switcher=panel.Find<CheckBox>("ScrollFirst");
+                    Check(switcher.IsChecked==true&&panel.Find<Slider>("Focus").Value==68,"default whole window");
+                    Check(panel.Find<Slider>("Focus").Minimum==0&&panel.Find<Slider>("Focus").Maximum==100,"full fade control");
+                    switcher.IsChecked=false;switcher.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                    Check(panel.Find<Slider>("Focus").Value==68&&panel.Find<Slider>("Focus").Maximum==100,"original fade restored");
                     panel.Find<Slider>("Focus").Value=77;
                     Check(panel.Find<TextBlock>("StrengthText").Text=="41%" && panel.Find<TextBlock>("BlurText").Text=="13"
                             && panel.Find<TextBlock>("FocusText").Text=="77%","sliders");
+                    switcher.IsChecked=true;switcher.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                    Check(panel.Find<Slider>("Focus").Value==77&&Options.Load(file).Focus==77,"renderer toggle keeps fade");
                     panel.Find<Button>("Default").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Check(panel.Find<Slider>("Strength").Value==29 && panel.Find<Slider>("Blur").Value==0 &&
-                          panel.Find<Slider>("Focus").Value==68,"reset sliders");
+                          panel.Find<Slider>("Focus").Value==68 && switcher.IsChecked==true,"reset sliders");
                     panel.Find<Button>("Native").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Check(panel.Find<Grid>("Dialog").Visibility==Visibility.Visible,"dialog");
                     panel.Find<Button>("Back").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -304,6 +339,8 @@ namespace Huajing {
                 // 用独立的满档示例导出设置面板，不访问实际聊天窗口。
                 File.WriteAllText(file,"{\"Strength\":45,\"Focus\":68,\"Enabled\":true,\"Index\":6,\"Blur\":0}");
                 var upgraded=Options.Load(file);
+                Check(upgraded.ScrollFirst,"upgrade to full window");
+                upgraded.ScrollFirst=false;
                 Check(upgraded.TextContrast==1,"contrast migration");
                 Check(!upgraded.Clear && upgraded.Level==45 && upgraded.Fade==68,"old mode preserved");
                 upgraded.Clear=true;
@@ -347,6 +384,7 @@ namespace Huajing {
                 foreach(var flag in new[]{"",",\"SmoothScroll\":true",",\"SmoothScroll\":false"}) {
                     File.WriteAllText(layerPath,"{\"Enabled\":true,\"Index\":10,\"Dark\":true,\"Strength\":94,\"Focus\":78,\"Blur\":18,\"Anchor\":0"+flag+"}");
                     var migrated=Options.Load(layerPath,true);
+                    Check(migrated.ScrollFirst,"upgrade layered mode");
                     Check(migrated.Index==10&&migrated.Anchor==0&&migrated.Strength==94&&migrated.Focus==78&&migrated.Blur==0,"migrate layer");
                     Check(Options.Load(layerPath,false).Blur==18,"preserve independent overlay setting");
                     Check(migrated.Save(layerPath)&&!File.ReadAllText(layerPath).Contains("SmoothScroll")&&Options.Load(layerPath,true).Blur==0,"retire old flags");
@@ -355,6 +393,19 @@ namespace Huajing {
                 Check(Options.Load(layerPath,true).Index==10 && Options.Load(file).Index==6,"separate startup settings");
                 // 所有壁纸使用同一个静态样式生成器，无外部引用、无用户路径和脚本。
                 var maker=new LayerTheme();
+                // 模拟高分屏、窄窗与桌面缩放。只缩放纹理，切换后端不改变窗口尺寸。
+                foreach(int width in new[]{240,425,768,1280,1920,2560,3840,7680,16384}){
+                    foreach(int height in new[]{240,720,1080,1440,2160}){
+                        var output=Overlay.TextureSize(width,height,false);
+                        var sample=Overlay.TextureSize(width,height,true);
+                        Check(output.Width==width&&output.Height==height,"native compatibility");
+                        Check(sample.Width<=width&&sample.Height<=height&&sample.Width<=1920&&sample.Height<=1920,"texture budget");
+                        Check(Math.Abs((double)sample.Width*height-(double)sample.Height*width)<=(width+height)*.51,"preserve ratio");
+                    }
+                }
+                var texture=Overlay.TextureSize(2560,1440,true);
+                Check(texture.Width==1600&&texture.Height==900,"1600x900 scaled to 2560x1440");
+                Console.WriteLine("2560x1440 coverage, GPU texture {0}x{1}",texture.Width,texture.Height);
                 foreach(int index in new[]{0,1,2,3,4,5,6,7,8,9,10,11,12,13}) {
                     var native=Options.NewLayer();
                     native.Index=index;
@@ -426,6 +477,22 @@ namespace Huajing {
                     Check(panel.Find<Grid>("Mountains").Children.Count==5 && panel.Find<Grid>("Mountains").Visibility==Visibility.Visible,"nature gallery");
                     Check(panel.Find<Button>("Native").Content.ToString()=="重新应用当前壁纸","no multi-window control");
                     Export(panel,@"build\LayerHome.png");
+                    var fast=panel.Find<CheckBox>("ScrollFirst");
+                    var group=panel.Find<StackPanel>("ScrollControl");
+                    var heading=panel.Find<TextBlock>("PageHeading");
+                    var reset=panel.Find<Button>("Default");
+                    Check(fast.IsChecked==true&&fast.IsEnabled,"layer defaults to wallpaper");
+                    Check(group.TranslatePoint(new System.Windows.Point(0,0),heading).X>heading.ActualWidth &&
+                          group.TranslatePoint(new System.Windows.Point(group.ActualWidth,0),reset).X<0,"switch fits header");
+                    panel.Find<Button>("SampleRead").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(panel.Find<Border>("SampleBackdrop").Background==System.Windows.Media.Brushes.Transparent,"photo under transcript");
+                    fast.IsChecked=false;fast.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                    panel.Find<Button>("SampleRead").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(!Options.Load(layerPath,true).ScrollFirst&&panel.Find<Border>("SampleBackdrop").Background.Opacity<1,"layer transparency restored");
+                    Export(panel,@"build\LayerFull.png");
+                    fast.IsChecked=true;fast.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                    panel.Find<Button>("SampleHome").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(Options.Load(layerPath,true).ScrollFirst&&!Options.Load(file).ScrollFirst,"two mode switches independent");
                     // 确认极简面板没有毛玻璃控件，首页没有额外阅读层。校验窄栏宽度及设置布局。
                     var blurSlider=panel.Find<Slider>("Blur");
                     Check(blurSlider.Visibility==Visibility.Collapsed && panel.Find<Grid>("BlurRow").Visibility==Visibility.Collapsed,"hide blur on layered panel");
@@ -498,14 +565,25 @@ namespace Huajing {
                     panel.Find<Button>("Default").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Check(blurSlider.Value==0 && blurSlider.Visibility==Visibility.Collapsed,"reset stays flat");
                     Check(panel.Find<Slider>("Focus").Value==78 && panel.Find<Slider>("Strength").Value==94,"restore native default");
+                    // 使用随程序提供的静夜冰湖导出效果，数据全部来自测试配置。
+                    panel.Find<Button>("ModeDark").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    ((Button)grid.Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    panel.Find<Button>("SampleContrast").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Export(panel,@"build\IceReading.png");
+                    Check(panel.Find<TextBlock>("ArtName").Text=="静夜冰湖","current bundled example");
                 }
                 // 从暂停状态点击任一缩略图应直接生效，验证换图不会写入另一套配置。
-                var active=Options.Load(file); active.Enabled=false;active.Clear=true;active.ClearFocus=0;active.ClearStrength=100;active.TextContrast=1;
+                var active=Options.Load(file); active.Enabled=false;active.Clear=true;active.ClearFocus=0;active.ClearStrength=100;active.TextContrast=1;active.ScrollFirst=true;
                 Check(active.Save(file),"prepare live selection");
                 var other=File.ReadAllText(layerPath);
                 using (var e1=new EventWaitHandle(false,EventResetMode.ManualReset))
                 using (var e2=new EventWaitHandle(false,EventResetMode.ManualReset))
                 using (var panel=new Panel(e1,e2,file)) {
+                    // 切换范围不能擅自开启用户已暂停的壁纸。
+                    var fast=panel.Find<CheckBox>("ScrollFirst");
+                    fast.IsChecked=false;fast.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                    fast.IsChecked=true;fast.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
+                    Check(!Options.Load(file).Enabled && Options.Load(file).ScrollFirst,"preserve pause during toggle");
                     panel.Find<Button>("SnowTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     var first=(Button)panel.Find<Grid>("Mountains").Children[0];
                     first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -517,6 +595,14 @@ namespace Huajing {
                     Check(File.ReadAllText(layerPath)==other,"second profile stayed unchanged");
                     panel.Find<Button>("ModeLight").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Export(panel,@"build\CurrentPanel.png");
+                    var sideImage=panel.Find<System.Windows.Controls.Image>("Preview");
+                    Check(sideImage.ActualWidth>=515 && sideImage.Source.Width==1032,"preview fills entire window");
+                    ((Button)panel.Find<Grid>("Mountains").Children[2]).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    panel.Find<Button>("Tone2").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    panel.Find<Button>("ModeDark").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    // 只保存临时测试偏好，导出稳定状态的设置面板。
+                    panel.Find<Button>("Done").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Export(panel,@"build\IceFull.png");
                     // 核实主按钮与独立提示框的位置。测试只渲染本地样例，不点击正式程序的启动按钮。
                     var launch=panel.Find<Button>("TransparentStart");
                     var prev=panel.Find<Button>("Done");

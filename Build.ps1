@@ -25,7 +25,7 @@ try {
     foreach ($item in @('Almond','Starry','Wheat','Irises','Rhone')) {
         $assets += "/resource:art\$item.jpg,$item.jpg"
     }
-    $source = @('src\App.cs','src\Options.cs','src\Art.cs','src\Clarity.cs','src\Overlay.cs','src\Palette.cs',
+    $source = @('src\App.cs','src\Options.cs','src\Art.cs','src\Clarity.cs','src\Overlay.cs','src\WallpaperSurface.cs','src\Palette.cs',
         'src\Studio.cs','src\CurrentWindow.cs','src\LayerTheme.cs','src\LayerSession.cs','src\StyleChannel.cs','src\ThemeLaunch.cs')
     & $compiler /nologo /codepage:65001 /optimize+ /unsafe /langversion:5 /platform:x64 /t:winexe /out:build\Huajing.exe /win32manifest:src\App.manifest /win32icon:build\Flower.ico @refs @assets @source
     if ($LASTEXITCODE -ne 0) { throw 'Panel compilation failed.' }

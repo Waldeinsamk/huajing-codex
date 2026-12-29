@@ -15,5 +15,5 @@ if ((Get-Item -LiteralPath $testCopy).LastWriteTimeUtc -lt (Get-Item -LiteralPat
 
 # 采用与正式版相同的清单、框架位数与语言版本，测试程序不包含任何用户数据。
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-& $compiler /nologo /codepage:65001 /platform:x64 /optimize+ /langversion:5 "/win32manifest:$PSScriptRoot\src\App.manifest" /r:System.Drawing.dll /r:System.Windows.Forms.dll "/out:$build\CrossCheck.exe" $testCopy "$PSScriptRoot\CrossCheck.cs"
+& $compiler /nologo /codepage:65001 /platform:x64 /optimize+ /langversion:5 "/win32manifest:$PSScriptRoot\src\App.manifest" /r:System.Drawing.dll /r:System.Windows.Forms.dll "/out:$build\CrossCheck.exe" $testCopy "$PSScriptRoot\src\WallpaperSurface.cs" "$PSScriptRoot\CrossCheck.cs"
 if ($LASTEXITCODE -ne 0) { throw 'CrossCheck compilation failed.' }

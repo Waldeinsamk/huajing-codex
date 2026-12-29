@@ -38,6 +38,47 @@ namespace Huajing
         }
         private const PixelFormat Pixels = PixelFormat.Format32bppPArgb;
         private Bitmap source;
+        // 在壁纸本身离线压缩高光或暗部，得到带风景的完整阅读底图。画面中央不再铺设纯色块。
+        // 先按整幅图的明暗分布定白点，再以同一条曲线映射三通道；只在换图或设定改变时执行。
+        internal static unsafe void ReadingTone(Bitmap image,bool dark,int protection) {
+            if(protection<=0)return;
+            int width=image.Width,height=image.Height;
+            int channels=Image.GetPixelFormatSize(image.PixelFormat)/8;
+            if(channels!=3&&channels!=4)throw new ArgumentException("无效的底图像素格式。");
+            var bits=image.LockBits(new Rectangle(0,0,width,height),ImageLockMode.ReadWrite,image.PixelFormat);
+            try {
+                int[] histogram=new int[256];int samples=0;
+                for(int y=0;y<height;y+=Math.Max(1,height/72)){
+                    byte* row=(byte*)bits.Scan0+y*bits.Stride;
+                    for(int x=0;x<width;x+=Math.Max(1,width/128)) {
+                        byte* pixel=row+x*channels;
+                        int value=(54*pixel[2]+183*pixel[1]+19*pixel[0]+128)>>8;
+                        histogram[dark?value:255-value]++;samples++;
+                    }
+                }
+                int white=255,sum=0;
+                while(white>92 && (sum+=histogram[white])<=samples/100)white--;
+                double cap=(dark?96:78)-.96*(Math.Min(96,Math.Max(60,protection))-60);
+                byte[] curve=new byte[256];
+                for(int i=0;i<256;i++){
+                    double k=(dark?i:255-i)/(double)white;
+                    double intensity=cap*(k>1?.91+.09*Math.Min(1,(k-1)*.8):.91*Math.Pow(k,.88));
+                    curve[i]=(byte)Math.Round(dark?intensity:255-intensity);
+                }
+                for(int y=0;y<height;y++){
+                    byte* pixel=(byte*)bits.Scan0+y*bits.Stride;
+                    for(int x=0;x<width;x++,pixel+=channels){
+                        for(int c=0;c<3;c++){
+                            // 预览中的透明 PNG 先合到与 JPEG 编码相同的深蓝底，再做静态调色。
+                            int v=pixel[c];
+                            if(channels==4 && pixel[3]<255)v=Math.Min(255,v+((255-pixel[3])*(c==0?39:c==1?23:13)+127)/255);
+                            pixel[c]=curve[v];
+                        }
+                        if(channels==4)pixel[3]=255;
+                    }
+                }
+            }finally{image.UnlockBits(bits);}
+        }
 
         // 构造完成后仅保留解码后的图像。错误不包含本地文件名，便于直接显示。
         public Art(int index, string customPath)
@@ -201,7 +242,7 @@ namespace Huajing
         }
 
         // 分层主题只传递像素的本地 JPEG 副本，不带本地路径或原始照片元数据。
-        public string BackgroundData(int shade,bool dark) {
+        public string BackgroundData(int shade,bool dark,int protection) {
             if (source==null) throw new ObjectDisposedException("Art");
             double factor=Math.Min(1.0,2560.0/Math.Max(source.Width,source.Height));
             int w=Math.Max(1,(int)Math.Round(source.Width*factor));
@@ -212,6 +253,9 @@ namespace Huajing
                     g.Clear(Color.FromArgb(13,23,39));
                     g.InterpolationMode=InterpolationMode.HighQualityBicubic;
                     g.DrawImage(source,new Rectangle(0,0,w,h),0,0,source.Width,source.Height,GraphicsUnit.Pixel);
+                }
+                ReadingTone(b,dark,protection);
+                using(var g=Graphics.FromImage(b)) {
                     // 在编码时合成一次均匀的亮度遮罩。滚动时只需显示一张静态图片。
                     var tint=dark?Color.FromArgb(10,20,36):Color.FromArgb(240,246,251);
                     using(var brush=new SolidBrush(Color.FromArgb(Math.Max(0,Math.Min(255,shade)),tint)))

@@ -26,6 +26,10 @@ namespace Huajing
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32.dll")] static extern uint GetWindowThreadProcessId(IntPtr h,out uint pid);
         [DllImport("user32.dll")] static extern uint GetWindowLongW(IntPtr h,int index);
+        // 核对另一个进程的测试窗体仍能接收鼠标。只查询内置测试位置，不发送点击。
+        [StructLayout(LayoutKind.Sequential)] struct Bounds {public int x,y,r,b;}
+        [DllImport("user32.dll")] static extern bool GetWindowRect(IntPtr hwnd,out Bounds bounds);
+        [DllImport("user32.dll")] static extern IntPtr WindowFromPoint(Point pt);
         static readonly ConcurrentQueue<string> lines=new ConcurrentQueue<string>();
         static IntPtr peer, helper;
 
@@ -157,6 +161,10 @@ namespace Huajing
                 Must(overlay.Visible && layer!=IntPtr.Zero && IsWindowVisible(layer),cmd+" layer hidden: "+overlay.Status);
                 Must(Above(layer,LayerCheck.Host),cmd+" layer below host");
                 Must((GetWindowLongW(layer,-20)&0x08080020)==0x08080020,cmd+" missing layer styles");
+                if(overlay.PreferGpu)Must(overlay.UsesGpu,cmd+" DirectComposition fallback: "+overlay.GraphicsError.ToString("X8"));
+                Bounds box;
+                if(!owned && hostActive && GetWindowRect(LayerCheck.Host,out box))
+                    Must(WindowFromPoint(new Point(box.x+20,box.y+20))==LayerCheck.Host,cmd+" overlay intercepted other process input");
                 if(!hostActive) Must(Above(peer,layer),cmd+" layer above peer");
                 if(owned) Must(IsWindowVisible(helper) && Above(helper,LayerCheck.Host),cmd+" helper misplaced");
             }
@@ -164,13 +172,14 @@ namespace Huajing
         }
 
         // 同一可执行文件有控制器、普通双窗和带附属窗双窗三种运行模式。
-        static int Controller(bool withHelper)
+        static int Controller(bool withHelper,bool accelerated)
         {
             var start=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,withHelper?"--pair-owned":"--pair");
             start.UseShellExecute=false; start.CreateNoWindow=true;
             start.RedirectStandardInput=true; start.RedirectStandardOutput=true;
             using(Process child=Process.Start(start))
             using(Overlay overlay=new Overlay()) {
+                overlay.PreferGpu=accelerated;
                 child.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e) {
                     if(e.Data!=null) lines.Enqueue(e.Data);
                 };
@@ -215,7 +224,7 @@ namespace Huajing
             try {
                 if (args.Length==1 && args[0]=="--pair") return Child(false);
                 if (args.Length==1 && args[0]=="--pair-owned") return Child(true);
-                return Controller(args.Length==0 || args[0]!="--basic");
+                return Controller(Array.IndexOf(args,"--basic")<0,Array.IndexOf(args,"--gpu")>=0);
             } catch(Exception e) { Console.Error.WriteLine("FAIL "+e.Message); return 1; }
         }
     }

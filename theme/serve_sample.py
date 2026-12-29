@@ -3,10 +3,10 @@ from pathlib import Path
 from http.server import BaseHTTPRequestHandler,ThreadingHTTPServer
 root=Path(__file__).resolve().parent
 class Page(BaseHTTPRequestHandler):
-    # 只允许本地测试使用的 HTML 和两套静态样式。
+    # 只允许本地测试使用的 HTML 和四套静态样式。
     def do_GET(self):
         files={'/':root/'fixture.html'}
-        for name in ('night','day'):
+        for name in ('night','day','full-night','full-day'):
             files['/'+name+'.css']=root.parent/'build'/(name+'.css')
         if self.path not in files:
             self.send_error(404)

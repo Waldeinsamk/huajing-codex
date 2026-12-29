@@ -30,6 +30,7 @@ namespace Huajing {
         }
         readonly string template;
         string encoded;
+        int lastProtection=-1;
         int lastShade=-1;
         bool lastDark;
         int last=-1;
@@ -50,10 +51,11 @@ namespace Huajing {
         internal static double Editor(Options o) {return Math.Min(.985,Math.Max(.88,Paper(o)+.12));}
         static string Number(double n) {return n.ToString("0.###",CultureInfo.InvariantCulture);}
 
-        // 只缓存一张已调好明暗的壁纸，阅读衬底、取景和滚动不会重新编码原图。
+        // 主图片只有一份。全幅加速模式将阅读明暗合进 JPEG，取景与滚动都复用它。
         void Prepare(Options o,bool force,int shade) {
             bool local=o.Index==Art.Local;
-            bool reload=lastShade!=shade || lastDark!=o.Dark || last!=o.Index || (local && o.Custom!=lastPath) || String.IsNullOrEmpty(encoded);
+            int protection=o.ScrollFirst?Math.Max(60,Math.Min(96,o.Focus)):0;
+            bool reload=lastProtection!=protection || lastShade!=shade || lastDark!=o.Dark || last!=o.Index || (local && o.Custom!=lastPath) || String.IsNullOrEmpty(encoded);
             long timestamp=localWriteTime,bytes=localBytes;
             if(local && (force||reload)) {
                 Art.FileStamp(o.Custom,out timestamp,out bytes);
@@ -61,7 +63,8 @@ namespace Huajing {
             }
             if(!reload && (local || !force))return;
             using(var image=new Art(o.Index,o.Custom)) {
-                encoded=image.BackgroundData(shade,o.Dark);
+                encoded=image.BackgroundData(shade,o.Dark,protection);
+                lastProtection=protection;
                 lastShade=shade;lastDark=o.Dark;
                 last=o.Index;lastPath=o.Custom;localWriteTime=timestamp;localBytes=bytes;
             }
@@ -72,6 +75,11 @@ namespace Huajing {
             if (!o.Enabled) return "";
             Prepare(o,force,(int)Math.Round(255*Shade(o,night)));
             bool d=o.Dark;
+            // 加速时让文字直接显示在处理好的静态图上，保留输入框和代码的阅读底色。
+            bool fast=o.ScrollFirst;
+            string paper=fast?"transparent":"rgba(var(--hj-ground),"+Number(Paper(o))+")";
+            string editor=fast?(d?"#060f1d":"#fafcff"):"rgba("+(d?"6,15,29":"250,252,255")+","+Number(Editor(o))+")";
+            string input=fast?(d?"#132438":"#f5f9fc"):"rgba(var(--hj-ground),"+Number(Input(o))+")";
             var c=new Controls(d);
             string css=template
                 .Replace("@@MODE@@",d?"dark":"light")
@@ -97,15 +105,14 @@ namespace Huajing {
                 .Replace("@@RESERVE_ARC@@",c.ReserveArc)
                 .Replace("@@EDGE@@",d?"rgba(211,230,255,.22)":"rgba(19,46,74,.19)")
                 .Replace("@@LINK@@",d?"#a9e9fe":"#005782")
-                .Replace("@@USER@@",d?"rgba(41,68,95,.88)":"rgba(212,233,248,.96)")
-                .Replace("@@CODE@@",d?"6,15,29":"250,252,255")
+                .Replace("@@USER@@",fast?(d?"#29445f":"#d4e9f8"):(d?"rgba(41,68,95,.88)":"rgba(212,233,248,.96)"))
                 .Replace("@@KEYWORD@@",d?"#b8d9ff":"#254c9a")
                 .Replace("@@STRING@@",d?"#9af3d3":"#09654f")
                 .Replace("@@NUMBER@@",d?"#ffdaa2":"#823808")
                 .Replace("@@POS@@",Number(Math.Max(0,Math.Min(100,o.Anchor))))
-                .Replace("@@SIDE@@",Number(Rail(o))).Replace("@@COMPOSER@@",Number(Input(o)))
-                .Replace("@@READ@@",Number(Paper(o))).Replace("@@EDITOR@@",Number(Editor(o)))
-                .Replace("@@TOP@@",Number(Math.Max(.53,Paper(o)-.23)));
+                .Replace("@@SIDE@@",Number(fast?.18:Rail(o))).Replace("@@COMPOSER@@",input)
+                .Replace("@@READ@@",paper).Replace("@@EDITOR@@",editor)
+                .Replace("@@TOP@@",Number(fast?.22:Math.Max(.53,Paper(o)-.23)));
             // 最后一次性填入唯一的 JPEG 以避免复制大字符串。
             if(css.Replace("@@IMAGE@@","").Contains("@@"))throw new InvalidDataException("样式参数未填入。");
             return css.Replace("@@IMAGE@@",encoded);

@@ -222,6 +222,14 @@ def check_scroll(key):
           </div></article>'''))
     root=ElementWrapper.from_html_root(doc)
     src=(build/(key+".css")).read_text(encoding="utf-8-sig")
+    # 两个选项都检查完整消息结构，额外核对四个滚动表面的最终颜色是否符合模式。
+    for role in ["page","composer","code","accent-bg"]:
+        field=re.search(r'--hj-'+role+r':\s*([^;]+);',src).group(1)
+        # 正文必须透出整张壁纸，不能回到 2.6 的实色遮挡。
+        if key.startswith("full-"):
+            check(field.startswith("rgba("),key+" alpha mode")
+        else:
+            check(field=="transparent" if role=="page" else bool(re.fullmatch(r"#[a-f0-9]{6}",field)),key+" "+role+" background")
     selectors=list(rules(css.parse_stylesheet(src,skip_whitespace=True,skip_comments=True)))
     # 只评估主题主动设置的绘制属性。对话外层、长列表顶部、中间和末尾都不能有逐条底图。
     paints=[]; darkeners=[]; boxes=[]
@@ -257,12 +265,12 @@ def check_scroll(key):
     print(key,"120 messages: one image, one flat reading surface, one composer, zero per-message effects")
 
 # 离线预览不允许存在外部资源，并须能切换深浅两套内置样式。
-for mode in ("night","day"):
+for mode in ("night","day","full-night","full-day"):
     verify(mode)
     check_scroll(mode)
 page = html.fromstring((build/"文字与按钮预览.html").read_bytes())
 check(not page.xpath("//*[@src or @href or @action]"), "external dependency")
-for theme in ("day","night"):
+for theme in ("day","night","full-day","full-night"):
     check("--hj-select:" in page.get_element_by_id(theme).text,"missing offline palette")
 check(page.get_element_by_id("undo").get("disabled") is not None,"disabled attribute")
 print("PASS",count,"static checks")

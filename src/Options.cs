@@ -28,6 +28,8 @@ namespace Huajing
         // 单独的分层偏好文件保存背景、衬底和取景。不会覆盖旧版的任何一组参数。
         [DataMember] public bool Dark = true;
         [DataMember] public int Anchor = 50;
+        // 两个启动模式各自保存整窗优化开关。旧配置里的边栏宽度不参与绘制。
+        [DataMember] public bool ScrollFirst = true;
         // 分层版只画静态壁纸，Blur 仅用于独立的普通叠加配置。
         public static Options NewLayer() {
             return new Options { Index=Art.Landscapes, Strength=94, Focus=78, Blur=0, Dark=true, Anchor=50, Clear=false };
@@ -36,7 +38,9 @@ namespace Huajing
             return Path.Combine(Path.GetDirectoryName(settings), Path.GetFileNameWithoutExtension(settings)+"-layers.json");
         }
         [OnDeserializing]
-        private void SetMissingDefaults(StreamingContext context) { TextContrast=1; Anchor=50; Dark=true; }
+        private void SetMissingDefaults(StreamingContext context) {
+            TextContrast=1; Anchor=50; Dark=true; ScrollFirst=true;
+        }
         public int Level {
             get { return Clear ? ClearStrength : Strength; }
             set { if (Clear) ClearStrength=value; else Strength=value; }

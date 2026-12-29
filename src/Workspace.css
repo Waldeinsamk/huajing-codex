@@ -1,4 +1,4 @@
-/* 花境 2.5.1。只对本地桌面工作区着色，系统强制颜色模式和打印保持原生。 */
+/* 花境 2.7。只对本地桌面工作区着色，系统强制颜色模式和打印保持原生。 */
 @media screen and (forced-colors: none) {
   /* 只检查稳定的输入框或滚动容器，不用消息数量、正文或虚拟列表行做匹配条件。 */
   html:is([data-codex-window-type="electron"],[data-codex-os="win32"]) :is([data-app-shell-frame],[data-app-shell-workspace]:not([data-app-shell-frame] *)):has(:is([data-codex-composer-root],[data-thread-find-composer],[data-composer-body],[data-thread-scroll-footer],.thread-scroll-container,[data-home-below-composer],[data-codex-composer],[data-chatgpt-composer])) {
@@ -9,9 +9,10 @@
     --hj-line: @@EDGE@@;
     --hj-link: @@LINK@@;
     --hj-sidebar: rgba(var(--hj-ground),@@SIDE@@);
-    --hj-composer: rgba(var(--hj-ground),@@COMPOSER@@);
-    --hj-page: rgba(var(--hj-ground),@@READ@@);
-    --hj-code: rgba(@@CODE@@,@@EDITOR@@);
+    /* 全幅优化时正文直接使用整窗静态壁纸，代码和输入框保留独立底色。 */
+    --hj-composer: @@COMPOSER@@;
+    --hj-page: @@READ@@;
+    --hj-code: @@EDITOR@@;
     --hj-surface: rgb(var(--hj-ground));
     --hj-accent-bg: @@USER@@;
     /* 以下底色独立于壁纸、浓度及宿主主题，成对指定文字颜色。 */

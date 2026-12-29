@@ -5,9 +5,9 @@ from pathlib import Path
 base = Path(__file__).resolve().parent
 build = base.parent / "build"
 page = (base / "fixture.html").read_text(encoding="utf-8")
-themes = {key: (build / (key+".css")).read_text(encoding="utf-8-sig") for key in ("night","day")}
+themes = {key: (build / (key+".css")).read_text(encoding="utf-8-sig") for key in ("night","day","full-night","full-day")}
 
-# 两套配色各自带一张已经合成亮度的 JPEG。同一时刻只激活一个样式表。
+# 已调色的底图与全幅透明衬底分开内嵌，每次只显示选中的一张。
 styles=""
 for key,css in themes.items():
     if css.count("data:image/jpeg;base64,")!=1 or "data:image/png" in css or "blur(" in css:
