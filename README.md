@@ -31,6 +31,8 @@
 
 ## 从源码构建
 
+macOS 用户可参考 [macOS 普通叠加模式（实验性）](macos/README.md)，用 Swift 在本机构建独立的壁纸工具。
+
 在 Windows x64 的 PowerShell 7 中，从仓库根目录运行以下命令。编译使用本机的 .NET Framework 工具，主程序与切换器会一起输出到 `build/portable`。
 
 ```powershell
