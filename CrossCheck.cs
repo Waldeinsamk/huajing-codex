@@ -155,6 +155,7 @@ namespace Huajing
             Must(GetForegroundWindow()==expected,cmd+" did not activate its own window");
             for(int i=0;i<3;i++) {
                 overlay.Tick(true,1,Render);
+                if(overlay.MotionLive)overlay.Animate();
                 Pump(72);
                 IntPtr layer=overlay.TestLayer;
                 Must(GetForegroundWindow()==expected,cmd+" foreground changed");
@@ -172,7 +173,7 @@ namespace Huajing
         }
 
         // 同一可执行文件有控制器、普通双窗和带附属窗双窗三种运行模式。
-        static int Controller(bool withHelper,bool accelerated)
+        static int Controller(bool withHelper,bool accelerated,bool animate)
         {
             var start=new ProcessStartInfo(Assembly.GetExecutingAssembly().Location,withHelper?"--pair-owned":"--pair");
             start.UseShellExecute=false; start.CreateNoWindow=true;
@@ -180,6 +181,9 @@ namespace Huajing
             using(Process child=Process.Start(start))
             using(Overlay overlay=new Overlay()) {
                 overlay.PreferGpu=accelerated;
+                // 显卡动态同样使用测试子进程，无需读取任何真实应用。
+                if(animate)overlay.ConfigureMotion(new MotionProfile{Enabled=true,Fast=true,Picture=12,
+                    Style=1,Amount=76,Rate=24,Aspect=1.777,Dark=true});
                 child.OutputDataReceived+=delegate(object sender,DataReceivedEventArgs e) {
                     if(e.Data!=null) lines.Enqueue(e.Data);
                 };
@@ -193,6 +197,7 @@ namespace Huajing
                     peer=VerifyOwner(ids[1],child.Id);
                     helper=VerifyOwner(ids[2],child.Id);
                     Step(child,overlay,"start",false,false);
+                    if(animate)Must(overlay.MotionLive&&overlay.Preferred,"Dynamic composition missing");
                     Step(child,overlay,"host",true,false);
                     Step(child,overlay,"split",false,false);
                     Step(child,overlay,"host",true,false);
@@ -224,7 +229,8 @@ namespace Huajing
             try {
                 if (args.Length==1 && args[0]=="--pair") return Child(false);
                 if (args.Length==1 && args[0]=="--pair-owned") return Child(true);
-                return Controller(Array.IndexOf(args,"--basic")<0,Array.IndexOf(args,"--gpu")>=0);
+            bool animate=Array.IndexOf(args,"--motion")>=0;
+            return Controller(Array.IndexOf(args,"--basic")<0,animate||Array.IndexOf(args,"--gpu")>=0,animate);
             } catch(Exception e) { Console.Error.WriteLine("FAIL "+e.Message); return 1; }
         }
     }

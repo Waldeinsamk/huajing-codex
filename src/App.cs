@@ -20,7 +20,7 @@ using GdiFormat = System.Drawing.Imaging.PixelFormat;
 [assembly: AssemblyTitle("花境 · Codex 壁纸")]
 [assembly: AssemblyProduct("花境")]
 [assembly: AssemblyDescription("Windows 本地壁纸伴侣")]
-[assembly: AssemblyVersion("2.7.0.0")]
+[assembly: AssemblyVersion("2.8.0.0")]
 
 namespace Huajing
 {
@@ -28,7 +28,7 @@ namespace Huajing
     {
         // 信号仅限当前 Windows 登录会话，无网络服务、后台指令或内容传输。
         const string Prefix = @"Local\Huajing.Codex.v1.";
-        const string PanelVersion = Prefix + "Panel270";
+        const string PanelVersion = Prefix + "Panel280";
         readonly EventWaitHandle reopen, rendered;
         EventWaitHandle accelerated;
         bool seenGpu;
@@ -80,7 +80,7 @@ namespace Huajing
                             if (EventWaitHandle.TryOpenExisting(PanelVersion,out current)) {
                                 using(current) signal.Set();
                             } else {
-                                MessageBox.Show("旧版花境还在运行。普通叠加请退出旧版花境，再打开花境 2.7.0。透明分层请先保存工作并完全退出 Codex，再退出旧花境，从新版点「透明启动」。\n\n本次操作不会关闭你的对话，也不会自动重启。","花境 2.7.0 · 等待切换版本",MessageBoxButton.OK,MessageBoxImage.Information);
+                                MessageBox.Show("旧版花境还在运行。普通叠加请退出旧版花境，再打开花境 2.8.0。透明分层请先保存工作并完全退出 Codex，再退出旧花境，从新版点「透明启动」。\n\n本次操作不会关闭你的对话，也不会自动重启。","花境 2.8.0 · 等待切换版本",MessageBoxButton.OK,MessageBoxImage.Information);
                             }
                         }
                         return 0;
@@ -140,6 +140,7 @@ namespace Huajing
             BuildLibrary();
             BindControls();
             BindStudio();
+            BindMotion();
             SetupTimers();
             ValuesToUI();
             starting = false;
@@ -291,6 +292,7 @@ namespace Huajing
                 if (e.Key == Key.Escape) {
                     e.Handled = true;
                     if (Find<Grid>("GlassNotice").IsVisible) CloseGlassNotice();
+                    else if (Find<Grid>("MotionDialog").IsVisible) CloseMotionOptions();
                     else if (Find<Grid>("Dialog").IsVisible) CloseDialog(); else HidePanel();
                 }
             };
@@ -310,6 +312,10 @@ namespace Huajing
                 var original = editingLayer?Options.NewLayer():new Options();
                 original.Clear=opt.Clear;
                 opt.ScrollFirst=original.ScrollFirst;
+                if(!editingLayer){
+                    opt.Motion=original.Motion;opt.FastAdapter=original.FastAdapter;
+                    opt.MotionStyle=original.MotionStyle;opt.MotionLevel=original.MotionLevel;opt.MotionRate=original.MotionRate;
+                }
                 if(editingLayer) opt.Anchor=original.Anchor;
                 opt.Level=original.Level; opt.Blur=original.Blur; opt.Fade=original.Fade; opt.Night=original.Night;
                 if (opt.Clear) opt.TextContrast=original.TextContrast;
@@ -453,6 +459,7 @@ namespace Huajing
             Find<TextBlock>("FocusText").Text=(opt.Fade)+"%";
             Find<TextBlock>("NightHint").Text=night ? "当前已降低 35% 浓度" : "22:00 – 07:00  降低 35% 浓度";
             StudioLabels();
+            MotionLabels();
             Find<TextBlock>("ArtName").Text=names[opt.Index];
             Find<TextBlock>("EnableLabel").Text=opt.Enabled ? "壁纸已启用" : "壁纸已暂停";
             for (int i=0;i<tiles.Length;i++) {
@@ -475,10 +482,10 @@ namespace Huajing
             if (saveError) text="未能保存设置，当前调整仅在本次运行中生效。";
             else if (warning.Length!=0) text=warning;
             else if (editingLayer) text=ThemeMessage();
-            else if (!opt.Enabled) text="壁纸已暂停。打开右上角开关即可恢复。";
-            else text="整窗壁纸  ·  "+names[classic.Index]+"  ·  "+(pending?"正在保存":!layer.Visible?"等待 Codex 窗口":
-                layer.UsesGpu?"显卡合成":layer.GraphicsError!=0?"显卡合成不可用，已切换为兼容绘制":"兼容绘制");
+            else text=OrdinaryMessage();
+            if(!editingLayer&&classic.Motion)UpdateDeviceText();
             Find<TextBlock>("Status").Text=text;
+            Find<TextBlock>("Status").ToolTip=layer.UsesGpu&&!editingLayer?layer.AdapterName:text;
             Find<System.Windows.Shapes.Ellipse>("StateDot").Fill=Paint(
                 saveError||warning.Length!=0?"#B3701F":(opt.Enabled?"#18847B":"#96A2A0"));
         }
@@ -504,7 +511,10 @@ namespace Huajing
             img.Width=Double.NaN;img.HorizontalAlignment=HorizontalAlignment.Stretch;
             Find<TextBlock>("ArtMeta").Text=WhichGroup(opt.Index)==1 ? credits[opt.Index-Art.Collection] :
                 (mode==2 ? "原图" : "模拟预览");
-            if (StudioPreview(mock,img,dark)) return;
+            if(!editingLayer&&classic.Motion&&mode!=2)Find<TextBlock>("ArtMeta").Text="静态示意";
+            Find<TextBlock>("ArtMeta").ToolTip=WhichGroup(opt.Index)==1?credits[opt.Index-Art.Collection]:
+                (classic.Motion&&!editingLayer?"动态效果在当前 Codex 窗口中显示。":"预览使用固定样例。");
+            if (StudioPreview(mock,img,dark)) {ClearMotionPreview();return;}
             // 原图按比例完整展示。浅色、深色模拟与实际壁纸仍采用填满窗口的取景方式。
             img.Stretch=mode==2 ? Stretch.Uniform : Stretch.Fill;
             if (mode==2) {
@@ -514,6 +524,7 @@ namespace Huajing
             }
             else if (!opt.Enabled) img.Source=null;
             else img.Source=Image(art,1032,580,opt.Level,opt.Blur,opt.Fade,night,opt.Clear,dark,opt.TextContrast,50,false,true);
+            RefreshMotionPreview();
         }
         static void TextElementColor(Grid parent,Brush brush) {
             System.Windows.Documents.TextElement.SetForeground(parent,brush);
@@ -538,8 +549,12 @@ namespace Huajing
                     RefreshLabels(); if (host.IsVisible) Preview();
                 }
                 // 分层窗口已由内嵌样式负责。暂停普通叠加的进程搜索，切回普通模式后恢复。
-                layer.PreferGpu=classic.ScrollFirst&&!editingLayer;
+                var profile=classic.Animation(oldArt.Ratio,hostDark);
+                profile.Enabled=profile.Enabled&&!editingLayer;
+                layer.PreferGpu=(classic.ScrollFirst||profile.Enabled)&&!editingLayer;
+                layer.ConfigureMotion(profile);
                 layer.Tick(classic.Enabled && !editingLayer,revision,Draw);
+                SyncMotion();
                 // 简单回执只表示当前显示的是整窗显卡合成，不包含路径、窗口或聊天数据。
                 bool nowGpu=layer.Visible&&layer.UsesGpu;
                 if(seenGpu!=nowGpu) {
@@ -549,7 +564,8 @@ namespace Huajing
                 }
                 if (layer.Status!=lastStatus) {
                     lastStatus=layer.Status;
-                    tray.Text="花境 · "+names[opt.Index]+" · "+(editingLayer?"分层":lastStatus);
+                    tray.Text="花境 · "+names[opt.Index]+" · "+(editingLayer?"分层":layer.MotionLive?
+                        "动态 · "+MotionProfile.Label(profile.Scene):lastStatus);
                     Message();
                 }
                 // 只同步当前是否已显示，便于核对失去焦点后的真实状态，不存储活动历史。
@@ -576,6 +592,7 @@ namespace Huajing
         {
             session=new LayerSession();
             accelerated=new EventWaitHandle(false,EventResetMode.ManualReset,Prefix+"FullGpu");
+            animated=new EventWaitHandle(false,EventResetMode.ManualReset,Prefix+"MotionLive");
             FollowActive(true);
             icon = Drawing.Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location);
             tray.Icon=icon;
@@ -586,6 +603,7 @@ namespace Huajing
             });
             menu.Items.Add("下一张壁纸     Ctrl + Alt + J",null,delegate { Cycle(1); });
             menu.Items.Add("上一张壁纸",null,delegate { Cycle(-1); });
+            AddTrayModes();
             menu.Items.Add(new Forms.ToolStripSeparator());
             for (int i=0; i<Art.Count; i++) {
                 if (i==Art.Local) { menu.Items.Add(new Forms.ToolStripSeparator()); continue; }
@@ -623,6 +641,8 @@ namespace Huajing
         }
         void HidePanel() {
             repaint.Stop();
+            ClearMotionPreview();
+            CloseMotionOptions();
             if (Find<Grid>("Dialog").IsVisible) CloseDialog();
             if (Find<Grid>("GlassNotice").IsVisible) CloseGlassNotice();
             Save();
@@ -632,6 +652,7 @@ namespace Huajing
             if (quitting) return;
             quitting=true;
             clock.Stop();
+            if(motionTimer!=null)motionTimer.Stop();
             layer.Dispose();
             Save();
             if(session!=null)session.Restore();
@@ -642,7 +663,10 @@ namespace Huajing
         public void Dispose() {
             if (disposed) return;
             disposed=true;
+            ClearMotionPreview();
             clock.Stop(); repaint.Stop(); autosave.Stop();
+            if(motionTimer!=null)motionTimer.Stop();
+            if(animated!=null){animated.Reset();animated.Dispose();}
             if (pending) opt.Save(CurrentFile);
             layer.Dispose();
             tray.Visible=false; tray.Dispose(); menu.Dispose();

@@ -125,6 +125,7 @@ namespace Huajing {
         // 提示与自动刷新的状态栏分离，防止提示在下一帧消失。只允许用户关闭提示，不关闭客户端。
         internal void ShowGlassNotice(bool active) {
             if(session!=null && !host.IsVisible)ShowPanel();
+            CloseMotionOptions();
             if (Find<Grid>("Dialog").Visibility==Visibility.Visible)CloseDialog();
             Find<TextBlock>("GlassNoticeTitle").Text=active?"透明会话已经启动":"请先完全退出 Codex";
             Find<TextBlock>("GlassNoticeBody").Text=active?

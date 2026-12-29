@@ -1,4 +1,4 @@
-// 只为花境创建的独立壁纸窗口提供静态 DirectComposition 表面。
+// 只为花境创建的独立壁纸窗口提供 DirectComposition 表面及可选的动态交换链。
 // 本类只上传用户挑选的图片，不获取宿主的图像、设备、上下文或输入。
 using System;
 using System.Drawing;
@@ -6,7 +6,7 @@ using System.Drawing.Imaging;
 using System.Runtime.InteropServices;
 
 namespace Huajing {
-    internal sealed class WallpaperSurface : IDisposable {
+    internal sealed partial class WallpaperSurface : IDisposable {
         // 接口与槽位来自 Windows SDK 的 d3d11.h、dcomp.h、dxgi.h，限本项目的 x64 进程。
         static readonly Guid DeviceId=new Guid("54ec77fa-1377-44e6-8c32-88fd5f44c84c");
         static readonly Guid CompositionId=new Guid("c37ea93a-e7aa-450d-b16f-9746cb0407f3");
@@ -57,22 +57,26 @@ namespace Huajing {
             if(p!=IntPtr.Zero){IntPtr old=p;p=IntPtr.Zero;Marshal.Release(old);}
         }
 
-        // 由 Windows 选择默认硬件设备。创建失败交给上层回退，绝不强制改全局显卡或系统配置。
-        internal WallpaperSurface(IntPtr ownWindow) {
-            IntPtr dxgi=IntPtr.Zero;
+        // 性能模式保持系统默认硬件，动态可选高性能硬件。显式指定适配器时必须使用 UNKNOWN 驱动类型。
+        internal WallpaperSurface(IntPtr ownWindow,bool highPerformance=false) {
+            IntPtr dxgi=IntPtr.Zero,adapter=IntPtr.Zero;
             try {
                 if(IntPtr.Size!=8 || ownWindow==IntPtr.Zero)throw new NotSupportedException();
                 if(!SetLayeredWindowAttributes(ownWindow,0,255,2))throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error());
                 uint level;
-                Check(D3D11CreateDevice(IntPtr.Zero,1,IntPtr.Zero,0x20,IntPtr.Zero,0,7,out device,out level,out context));
+                if(highPerformance)adapter=PreferredAdapter();
+                Check(D3D11CreateDevice(adapter,highPerformance?0u:1u,IntPtr.Zero,0x20,IntPtr.Zero,0,7,out device,out level,out context));
                 dxgi=Query(device,DeviceId);
+                Preferred=highPerformance;
+                // 设备名称仅用于显示，老驱动未提供 Adapter1 时不妨碍静态绘制。
+                try {IdentifyDevice(dxgi);} catch(COMException) {AdapterName="";}
                 var id=CompositionId;
                 Check(DCompositionCreateDevice(dxgi,ref id,out compositor));
                 Check(Method<CreateTarget>(compositor,6)(compositor,ownWindow,1,out target));
                 Check(Method<CreateVisual>(compositor,7)(compositor,out visual));
                 Check(Method<SetObject>(target,3)(target,visual));
             } catch {Dispose();throw;}
-            finally {Free(ref dxgi);}
+            finally {Free(ref dxgi);Free(ref adapter);}
         }
 
         // 设备切换或重置后通知宿主改用兼容绘制；检查不会触发图像上传。
@@ -118,6 +122,9 @@ namespace Huajing {
                 endResult=Method<Call>(surface,4)(surface);
             }
             Check(endResult);
+            ApplyScale(destinationWidth,destinationHeight,w,h);
+        }
+        void ApplyScale(int destinationWidth,int destinationHeight,int w,int h) {
             // 物理窗口始终与宿主等大，缩放仅作用于纹理。应用文字不在这个视觉对象里。
             var scale=new Matrix{M11=(float)destinationWidth/w,M22=(float)destinationHeight/h};
             // Windows 元数据中的 SetTransform2 为矩阵重载（槽位 8），槽位 7 接收变换对象。
@@ -130,6 +137,7 @@ namespace Huajing {
         public void Dispose() {
             if(disposed)return;
             disposed=true;
+            if(motion!=null){motion.Dispose();motion=null;}
             Free(ref surface);Free(ref visual);Free(ref target);Free(ref compositor);
             Free(ref context);Free(ref device);
         }

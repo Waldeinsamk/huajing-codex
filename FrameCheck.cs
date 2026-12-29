@@ -25,11 +25,17 @@ namespace Huajing {
         [DllImport("gdi32.dll")] static extern bool DeleteDC(IntPtr dc);
         [DllImport("user32.dll")] static extern IntPtr GetForegroundWindow();
         static int uploads;
+        static int frameCap=15;
+        static readonly string[] Modes={"plain","legacy","performance","motion-default","motion-fast"};
+        static readonly int[] submissions=new int[5],skipped=new int[5];
+        static readonly double[] motionTime=new double[5];
         static Bitmap paper;
         // 两种叠加必须使用同一位图。克隆仅发生在首次提交，排除启动与解码时间。
         static Bitmap MakeLayer(int w,int h) {
             var scaled=Overlay.TextureSize(paper.Width,paper.Height,true);
-            if((w!=paper.Width||h!=paper.Height)&&(w!=scaled.Width||h!=scaled.Height))throw new Exception("Unstable size");
+            var moving=Overlay.TextureSize(paper.Width,paper.Height,true,true);
+            if((w!=paper.Width||h!=paper.Height)&&(w!=scaled.Width||h!=scaled.Height)&&
+                (w!=moving.Width||h!=moving.Height))throw new Exception("Unstable size");
             uploads++;
             if(w==paper.Width&&h==paper.Height)return (Bitmap)paper.Clone();
             var smaller=new Bitmap(w,h,PixelFormat.Format32bppPArgb);
@@ -59,10 +65,15 @@ namespace Huajing {
         // 分三种情况交错测量。排除切换壁纸和预热帧，失去焦点时中止，避免统计后台数据。
         static void Sample(Form host,IntPtr srcdc,Graphics dst,FlipSample flip,int mode,List<double> times,int frames) {
             using(var overlay=new Overlay()){
-                overlay.PreferGpu=mode==2;
+                overlay.PreferGpu=mode>=2;
+                overlay.ConfigureMotion(new MotionProfile{Enabled=mode>=3,Fast=mode==4,Picture=12,
+                    Style=0,Amount=76,Dark=true,Rate=frameCap,Aspect=1672.0/941});
                 uploads=0;
                 if(mode!=0)overlay.Tick(true,1,MakeLayer);
-                if(mode==2&&!overlay.UsesGpu)throw new Exception("GPU fallback: "+overlay.GraphicsError.ToString("X8"));
+                if(mode>=2&&!overlay.UsesGpu)throw new Exception("GPU fallback: "+overlay.GraphicsError.ToString("X8")+
+                    " motion="+overlay.MotionError.ToString("X8")+" adapter="+overlay.AdapterError.ToString("X8"));
+                if(mode>=3&&(!overlay.MotionLive||overlay.Preferred!=(mode==4)))throw new Exception("Missing motion device");
+                if(mode>=2&&times.Count==0)Console.WriteLine(Modes[mode]+" "+overlay.AdapterName+" "+overlay.AdapterLuid);
                 if(mode!=0&&!overlay.Visible)throw new Exception("Layer unavailable: "+overlay.Status);
                 long prev=0,nextTick=0;
                 var age=Stopwatch.StartNew();
@@ -74,7 +85,9 @@ namespace Huajing {
                         overlay.Tick(true,1,MakeLayer);nextTick=age.ElapsedMilliseconds+90;
                         if(!overlay.Visible)throw new Exception("Layer not visible");
                     }
-                    int y=(i+12)*9%790;
+                    // 往返滚动，不模拟用户输入。真实动画使用同一时钟，遇到繁忙设备不排队。
+                    if(mode>=3)overlay.Animate();
+                    int y=(int)(395.0*(1-Math.Cos((i+12)*.038)));
                     if(flip!=null)flip.Scroll(y);
                     else {
                         IntPtr dc=dst.GetHdc();
@@ -89,6 +102,11 @@ namespace Huajing {
                     prev=t;
                 }
                 if(uploads!=(mode==0?0:1))throw new Exception("Extra image uploads");
+                if(mode>=3){
+                    if(!overlay.MotionLive||overlay.Presented<3)throw new Exception("No animation during sample");
+                    submissions[mode]+=overlay.Presented-1;skipped[mode]+=overlay.Dropped;
+                    motionTime[mode]+=age.Elapsed.TotalSeconds;
+                }
             }
         }
         static double P(List<double> xs,double p){return xs[(int)Math.Ceiling(xs.Count*p)-1];}
@@ -97,6 +115,12 @@ namespace Huajing {
             try {
                 var work=Screen.PrimaryScreen.WorkingArea;
                 int w=Math.Min(1824,work.Width-128),h=Math.Min(984,work.Height-128);
+                bool motion=Array.IndexOf(args,"--motion")>=0;
+                if(Array.IndexOf(args,"--large")>=0){w=Math.Min(2560,work.Width-64);h=Math.Min(1440,work.Height-64);}
+                if(Array.IndexOf(args,"--15")>=0)frameCap=15;
+                if(Array.IndexOf(args,"--24")>=0)frameCap=24;
+                if(Array.IndexOf(args,"--30")>=0)frameCap=30;
+                int frames=motion?180:90;
                 if(w<480||h<350)return 2;
                 using(var art=new Art(12,""))
                 using(paper=Clarity.Render(art,w,h,100,0,0,false,true,2,true))
@@ -110,7 +134,8 @@ namespace Huajing {
                     do {Application.DoEvents();System.Threading.Thread.Sleep(10);}
                     while((focus.ElapsedMilliseconds<220||GetForegroundWindow()!=LayerCheck.Host)&&focus.ElapsedMilliseconds<60000);
                     if(GetForegroundWindow()!=LayerCheck.Host)throw new Exception("Own test form was not foregrounded.");
-                    var samples=new[]{new List<double>(),new List<double>(),new List<double>()};
+                    var samples=new List<double>[Modes.Length];
+                    for(int m=0;m<samples.Length;m++)samples[m]=new List<double>();
                     // 在测量前完成全部位图转换，明确使用可读的内存 DC，避免 GetHdc 的临时表面影响数据。
                     IntPtr src=CreateCompatibleDC(IntPtr.Zero),bits=page.GetHbitmap(),old=SelectObject(src,bits);
                     try {
@@ -118,18 +143,25 @@ namespace Huajing {
                         using(var dst=host.CreateGraphics())
                         using(var flip=Array.IndexOf(args,"--flip")>=0?new FlipSample(host.Handle,w,h,page):null) {
                             Console.WriteLine(flip==null?"GDI + DwmFlush":"D3D11 + DXGI flip-discard");
-                            foreach(int mode in new[]{0,1,2,1,2,0,2,0,1})Sample(host,src,dst,flip,mode,samples[mode],90);
+                            // 拉丁方交叉排列，保证每种模式都在各顺序占一次位置，减轻预热和先后的影响。
+                            var order=motion?new[]{0,2,4,3,2,3,0,4,3,4,2,0,4,0,3,2}:new[]{0,1,2,1,2,0,2,0,1};
+                            foreach(int mode in order)Sample(host,src,dst,flip,mode,samples[mode],frames);
                         }
                     } finally {
                         if(old!=IntPtr.Zero&&old!=new IntPtr(-1))SelectObject(src,old);
                         DeleteDC(src);DeleteObject(bits);
                     }
                     host.Close();
-                    Console.WriteLine("Synthetic window {0}x{1}, 3 passes, 90 measured frames each.",w,h);
+                    Console.WriteLine("Synthetic window {0}x{1}, {2} passes x {3}, motion cap {4}",w,h,motion?4:3,frames,frameCap);
                     int k=0;
                     foreach(var series in samples){
+                        int m=k++;
+                        if(series.Count==0)continue;
                         series.Sort();
-                        Console.WriteLine("{0}: count={1} P50={2:F3} P95={3:F3} P99={4:F3} max={5:F3} ms",new[]{"plain","legacy","gpu"}[k++],series.Count,P(series,.5),P(series,.95),P(series,.99),P(series,1));
+                        Console.WriteLine("{0}: count={1} P50={2:F3} P95={3:F3} P99={4:F3} max={5:F3} ms >25ms={6} wallpaperFps={7:F1} busy={8}",
+                            Modes[m],series.Count,P(series,.5),P(series,.95),P(series,.99),P(series,1),
+                            series.FindAll(delegate(double v){return v>25;}).Count,
+                            motionTime[m]>0?submissions[m]/motionTime[m]:0,skipped[m]);
                     }
                 }
                 return 0;

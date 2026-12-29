@@ -270,6 +270,40 @@ namespace Huajing
                 overlay.PreferGpu=accelerated;
                 WaitVisible(overlay,5);
                 Verify(form,overlay,count+2);
+                // 反复在两个设备和静态模式间切换。动画帧只更新参数，不触发底图重绘。
+                if(accelerated) {
+                    var profile=new MotionProfile{Enabled=true,Fast=true,Picture=12,Style=1,Amount=76,Dark=true,Rate=24,Aspect=1.777};
+                    overlay.ConfigureMotion(profile);
+                    WaitVisible(overlay,6);
+                    Verify(form,overlay,count+3);
+                    Require(overlay.MotionLive&&overlay.Preferred,"Motion missing on high performance device");
+                    Console.WriteLine("Dynamic device "+overlay.AdapterName);
+                    for(int i=0;i<8;i++) {Pump(45);overlay.Tick(true,6,Render);overlay.Animate();}
+                    Require(overlay.Presented>=5&&renders==count+3,"Motion uploaded extra images or stopped");
+                    profile.Style=2;profile.Rate=15;profile.Amount=43;
+                    overlay.ConfigureMotion(profile);overlay.Tick(true,6,Render);overlay.Animate();
+                    Verify(form,overlay,count+3);
+                    OtherDesktop=true;overlay.Tick(true,6,Render);
+                    Require(!overlay.MotionLive&&overlay.Animate()==0,"Motion on hidden desktop");
+                    OtherDesktop=false;WaitVisible(overlay,6);Verify(form,overlay,count+3);
+                    form.WindowState=FormWindowState.Minimized;Pump(160);overlay.Tick(true,6,Render);
+                    Require(!overlay.MotionLive&&overlay.Animate()==0,"Motion while minimized");
+                    form.WindowState=FormWindowState.Normal;Pump(120);FocusOwn(form);
+                    WaitVisible(overlay,6);Verify(form,overlay,count+3);
+                    profile.Fast=false;
+                    overlay.ConfigureMotion(profile);WaitVisible(overlay,6);Verify(form,overlay,count+4);
+                    Require(overlay.MotionLive&&!overlay.Preferred,"Default adapter toggle failed");
+                    Console.WriteLine("Default device "+overlay.AdapterName);
+                    overlay.Tick(false,6,Render);
+                    Require(!overlay.MotionLive&&overlay.Animate()==0&&!overlay.UsesGpu,"Motion did not release on pause");
+                    WaitVisible(overlay,6);Verify(form,overlay,count+5);
+                    form.ClientSize=new Size(460,350);WaitVisible(overlay,6);Verify(form,overlay,count+6);
+                    Require(overlay.MotionLive,"Animation lost after resize");
+                    profile.Enabled=false;
+                    overlay.ConfigureMotion(profile);WaitVisible(overlay,6);Verify(form,overlay,count+7);
+                    Require(!overlay.MotionLive&&overlay.UsesGpu&&overlay.Animate()==0,"Return to performance failed");
+                    Console.WriteLine("PASS motion, mode switch, no extra uploads, minimize, pause, resize, restore and click-through");
+                }
                 layer=overlay.TestLayer;
                 Console.WriteLine("PASS full width, switch renderer, resize, all click-through, 120 stable ticks");
                 FocusOwn(peer);

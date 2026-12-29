@@ -1,18 +1,36 @@
 # 花境 · Huajing
 
-为 Windows 版 Codex 提供静态壁纸和独立的中文设置面板。切换壁纸时，当前窗口、对话和输入位置保持不变。
+让极光掠过冰湖，让雪落在山脊上。花境为 Windows 版 Codex 提供全窗口壁纸，在独立的中文面板里点一下，就能更换当前窗口的风景。
 
-**2.7.0** · Windows x64 · .NET Framework 4.8 · C# / WPF
+**2.8.0** · Windows x64 · .NET Framework 4.8 · C# / WPF
 
-[下载 Windows x64 便携包](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.7.0/Huajing-2.7.0-windows-x64.zip) · [更新说明](https://github.com/Waldeinsamk/huajing-codex/releases/tag/v2.7.0) · [SHA-256 校验文件](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.7.0/Huajing-2.7.0-windows-x64.zip.sha256)
+[下载 Windows 便携包](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.8.0/Huajing-2.8.0-windows-x64.zip) · [观看 26 秒高清演示](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.8.0/Huajing-2.8.0-demo.mp4) · [版本说明](https://github.com/Waldeinsamk/huajing-codex/releases/tag/v2.8.0) · [SHA-256 校验文件](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.8.0/Huajing-2.8.0-windows-x64.zip.sha256)
 
-**全幅优化** 默认开启。壁纸随 Codex 的窗口尺寸铺满整个工作区。普通启动优先使用 DirectComposition 静态合成，图形设备不可用时自动回退到全幅兼容绘制。透明分层预先调整壁纸明暗，文字下仍可见完整风景。可以随时关闭优化，对比同一张图片在两种绘制方式下的滚动手感。
+[![花境动态演示，静夜冰湖的极光与倒影、晨曦冰川的飘雪和梵高《星月夜》的星光](demo/huajing-motion.gif)](https://github.com/Waldeinsamk/huajing-codex/releases/download/v2.8.0/Huajing-2.8.0-demo.mp4)
 
-![花境 2.7.0 · 静夜冰湖全幅预览](静夜冰湖-全幅预览.png)
+动图使用花境的内置壁纸、实际着色器和固定工作区示例生成。高清演示的后半段展示了如何在设置面板切换模式。
+
+## 让壁纸动起来
+
+普通启动 Codex，打开花境，在预览上方选择 **动态模式**。试试「静夜冰湖」，天空的极光和水中倒影会一起变化。想安静阅读时，点 **性能模式** 即可恢复静态壁纸。也可以在托盘右键菜单里切换。
+
+| 动效设置 | 可选内容 |
+| --- | --- |
+| 画面效果 | 随壁纸、极光、飘雪、星光。静夜冰湖和极光雪山带水面倒影 |
+| 动效强度 | 单独调节光线和粒子，保留原有壁纸浓度与文字保护 |
+| 帧率上限 | 默认 15 FPS，可选 24 或 30 FPS。切到其他应用时降至最多 8 FPS，最小化后停止动画 |
+| 渲染显卡 | 优先使用高性能显卡，也可以选系统默认。状态栏显示实际设备，不修改系统图形偏好 |
+
+<details>
+<summary>查看动效设置面板</summary>
+
+![花境动效设置面板，右侧可调整效果、强度、帧率和显卡](动态模式设置.png)
+
+</details>
 
 ## 下载与使用
 
-打开对应版本的 Windows x64 便携包，完整解压后运行 `花境.exe`。请把 `花境一键切换.exe` 和主程序留在同一目录。
+完整解压 Windows x64 便携包后运行 `花境.exe`。请把 `花境一键切换.exe` 和主程序留在同一目录。升级普通模式只需先退出旧版花境，当前 Codex 窗口可以保持打开。
 
 | 入口 | 使用方式 |
 | --- | --- |

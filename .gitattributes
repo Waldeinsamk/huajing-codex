@@ -2,5 +2,6 @@
 * text=auto eol=lf
 *.jpg binary
 *.png binary
+*.gif binary
 *.ico binary
 *.html text eol=lf linguist-generated=true

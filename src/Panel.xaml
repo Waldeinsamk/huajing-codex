@@ -120,7 +120,7 @@
             <Image Name="Logo" Width="34" Height="34"/>
             <TextBlock Text="花境" Margin="11,0,14,0" FontFamily="SimSun" FontSize="25" FontWeight="Bold" VerticalAlignment="Center"/>
             <Border Width="1" Height="17" Background="#D6DEDB"/>
-            <TextBlock Text="Codex 壁纸  2.7.0" Margin="14,0,0,0" Foreground="#526966" FontFamily="Times New Roman, SimSun" FontSize="16" VerticalAlignment="Center"/>
+            <TextBlock Text="Codex 壁纸  2.8.0" Margin="14,0,0,0" Foreground="#526966" FontFamily="Times New Roman, SimSun" FontSize="16" VerticalAlignment="Center"/>
           </StackPanel>
           <!-- 所有换图操作都针对当前窗口。无需再次启动客户端。 -->
           <Border Background="#E6EEEB" CornerRadius="12" Padding="4" HorizontalAlignment="Center" VerticalAlignment="Center">
@@ -151,8 +151,15 @@
             </Grid.RowDefinitions>
             <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
               <TextBlock Name="ArtName" Text="杏花初绽" FontSize="19" FontFamily="SimSun" FontWeight="Bold"/>
-              <TextBlock Name="ArtMeta" Text="模拟预览" VerticalAlignment="Center" Foreground="#536D69" FontFamily="Times New Roman, SimSun" FontSize="13" Margin="12,1,0,0"/>
+              <TextBlock Name="ArtMeta" Text="模拟预览" VerticalAlignment="Center" Foreground="#536D69" FontFamily="Times New Roman, SimSun" FontSize="13" Margin="10,1,0,0" TextTrimming="CharacterEllipsis"/>
             </StackPanel>
+            <!-- 普通启动在原窗口即时切换。深浅预览与实际模式分别设置。 -->
+            <Border Name="ModePicker" Background="#E9EFEC" Padding="3" CornerRadius="10" HorizontalAlignment="Right" Margin="0,0,168,0">
+              <StackPanel Orientation="Horizontal">
+                <Button Name="PerformanceMode" Content="性能模式" Style="{StaticResource Mode}" ToolTip="保留全幅静态壁纸，不运行动态着色器"/>
+                <Button Name="MotionMode" Content="动态模式" Style="{StaticResource Mode}" ToolTip="用显卡绘制极光、飘雪或星光，点击右侧动效设置可调整"/>
+              </StackPanel>
+            </Border>
             <Border Background="#E9EFEC" HorizontalAlignment="Right" Padding="3" CornerRadius="10">
               <StackPanel Orientation="Horizontal">
                 <Button Name="ModeLight" Content="浅色" Style="{StaticResource Mode}"/>
@@ -322,6 +329,15 @@
                   <Label Target="{Binding ElementName=ScrollFirst}" FontSize="12" Foreground="#335955" Padding="0,0,6,0" Content="全幅优化" VerticalAlignment="Center"/>
                   <CheckBox Name="ScrollFirst" Style="{StaticResource Switch}" AutomationProperties.Name="全幅优化"/>
                 </StackPanel>
+                <Button Name="MotionOptions" HorizontalAlignment="Center" VerticalAlignment="Center" Visibility="Collapsed"
+                        Background="#E5F3EE" Foreground="#09675F" FontSize="13" Margin="12,0,0,0" Padding="10,4"
+                        AutomationProperties.Name="动效设置" ToolTip="调整动效、显卡、帧率和强度">
+                  <StackPanel Orientation="Horizontal">
+                    <Path Data="M0,3 H4 M8,3 H14 M0,10 H8 M12,10 H14 M4,1 H8 V5 H4 Z M8,8 H12 V12 H8 Z"
+                          Stroke="#0E7369" StrokeThickness="1.3" StrokeLineJoin="Round" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock Text="动效设置"/>
+                  </StackPanel>
+                </Button>
                 <Button Name="Default" HorizontalAlignment="Right" Content="重置参数" Padding="5,3" FontSize="12" Foreground="#0C706A" />
               </Grid>
               <!-- 极简分层只显示说明。普通透明叠加保留原来的全区清晰开关。 -->
@@ -399,6 +415,60 @@
             </StackPanel>
           </Grid>
         </Border>
+        <!-- 动效设置与主面板共用当前壁纸。全部选项立即生效，没有额外的应用步骤。 -->
+        <Grid Name="MotionDialog" Grid.RowSpan="3" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
+          <Border Background="#100B2020" CornerRadius="16"/>
+          <Border Name="MotionCard" Background="#FCFDFC" BorderBrush="#A7CCC5" BorderThickness="1" CornerRadius="16" Width="323" MinHeight="480" Margin="0,0,16,0" VerticalAlignment="Center" HorizontalAlignment="Right" Padding="16,14">
+            <StackPanel>
+              <Grid Height="34">
+                <TextBlock Text="动效设置" FontSize="21" FontWeight="SemiBold" VerticalAlignment="Center"/>
+                <Border Background="#E4F3EE" CornerRadius="10" Padding="10,4" HorizontalAlignment="Right" VerticalAlignment="Center">
+                  <TextBlock Name="MotionScene" Text="极光" FontSize="13" Foreground="#116961"/>
+                </Border>
+              </Grid>
+              <TextBlock Name="MotionSummary" FontSize="12" Foreground="#496864" Margin="0,2,0,10" TextWrapping="Wrap"/>
+              <!-- 预设和三个特效均由同一张静态底图与时间参数生成。 -->
+              <TextBlock Text="画面效果" FontWeight="SemiBold"/>
+              <Border Background="#E9EFEC" CornerRadius="11" Padding="4" Margin="0,5,0,10">
+                <UniformGrid Columns="4">
+                  <Button Name="Scene0" Content="随壁纸" Padding="5,6" ToolTip="冰湖和极光雪山显示极光，其他图按题材使用飘雪或星光"/>
+                  <Button Name="Scene1" Content="极光" ToolTip="天空光帘，在两张湖景壁纸上同步显示倒影"/>
+                  <Button Name="Scene2" Content="飘雪" ToolTip="三层景深和随风下落的雪花"/>
+                  <Button Name="Scene3" Content="星光" ToolTip="位置固定、明暗缓慢变化的星光"/>
+                </UniformGrid>
+              </Border>
+              <Grid>
+                <TextBlock Text="动效强度" FontWeight="SemiBold"/>
+                <TextBlock Name="MotionAmount" Style="{StaticResource Value}"/>
+              </Grid>
+              <Slider Name="MotionLevel" Minimum="1" Maximum="100" Margin="0,2,0,9" AutomationProperties.Name="动效强度"/>
+              <Grid>
+                <TextBlock Text="动画帧率上限" FontWeight="SemiBold"/>
+                <TextBlock Text="只影响壁纸" FontSize="12" Foreground="#55726E" HorizontalAlignment="Right"/>
+              </Grid>
+              <Border Background="#E9EFEC" CornerRadius="11" Padding="4" Margin="0,5,0,10">
+                <UniformGrid Columns="3">
+                  <Button Name="Rate15" Content="15 FPS" FontFamily="Times New Roman" FontSize="16"/>
+                  <Button Name="Rate24" Content="24 FPS" FontFamily="Times New Roman" FontSize="16"/>
+                  <Button Name="Rate30" Content="30 FPS" FontFamily="Times New Roman" FontSize="16"/>
+                </UniformGrid>
+              </Border>
+              <TextBlock Text="渲染显卡" FontWeight="SemiBold"/>
+              <Border Background="#E9EFEC" CornerRadius="11" Padding="4" Margin="0,5,0,8">
+                <UniformGrid Columns="2">
+                  <Button Name="GpuDefault" Content="系统默认" ToolTip="使用 Windows 默认的显卡"/>
+                  <Button Name="GpuFast" Content="优先高性能显卡" ToolTip="只对花境的动态模式生效，通常会用独显，可能增加耗电"/>
+                </UniformGrid>
+              </Border>
+              <TextBlock Name="MotionDevice" Text="等待显示壁纸" Foreground="#166D64" FontFamily="Times New Roman, SimSun" FontSize="14" TextTrimming="CharacterEllipsis"/>
+              <TextBlock Text="后台降至 8 FPS，最小化或暂停时停止播放。" FontSize="12" Margin="0,5,0,11" Foreground="#526E6A"/>
+              <Grid>
+                <Button Name="BackToStill" Content="切回性能模式" Padding="13,8" HorizontalAlignment="Left" Foreground="#126962"/>
+                <Button Name="MotionDone" Content="完成" Height="38" Width="106" Background="#106F68" Foreground="White" HorizontalAlignment="Right" />
+              </Grid>
+            </StackPanel>
+          </Border>
+        </Grid>
         <!-- 普通客户端仍在运行时只显示说明，不保留请求、不轮询等待退出。 -->
         <Grid Name="GlassNotice" Grid.RowSpan="3" Visibility="Collapsed" KeyboardNavigation.TabNavigation="Cycle">
           <Border Background="#6608161C" CornerRadius="16"/>

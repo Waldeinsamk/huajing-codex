@@ -31,5 +31,8 @@ $build = Join-Path $PSScriptRoot 'build'
 $testCopy = Join-Path $build 'Overlay.Test.cs'
 [System.IO.File]::WriteAllText($testCopy, $source, [System.Text.Encoding]::UTF8)
 $compiler = Join-Path $env:WINDIR 'Microsoft.NET\Framework64\v4.0.30319\csc.exe'
-& $compiler /nologo /codepage:65001 /platform:x64 /optimize+ /langversion:5 "/win32manifest:$PSScriptRoot\src\App.manifest" /r:System.Drawing.dll /r:System.Windows.Forms.dll "/out:$build\LayerCheck.exe" $testCopy "$PSScriptRoot\src\WallpaperSurface.cs" "$PSScriptRoot\LayerCheck.cs"
+# 编译测试所需的内嵌动效，避免加载程序目录下的任意图形文件。
+& "$PSScriptRoot\CompileMotion.ps1"
+$src=Join-Path $PSScriptRoot 'src'
+& $compiler /nologo /codepage:65001 /platform:x64 /optimize+ /langversion:5 "/win32manifest:$PSScriptRoot\src\App.manifest" /r:System.Drawing.dll /r:System.Windows.Forms.dll "/out:$build\LayerCheck.exe" $testCopy "$PSScriptRoot\src\WallpaperSurface.cs" "$PSScriptRoot\LayerCheck.cs" "$src\GraphicsAdapter.cs" "$src\MotionSurface.cs" "/resource:$build\Motion.vs,Motion.vs" "/resource:$build\Motion.ps,Motion.ps"
 if ($LASTEXITCODE -ne 0) { throw 'LayerCheck compilation failed.' }

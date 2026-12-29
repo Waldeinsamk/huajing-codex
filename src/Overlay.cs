@@ -37,6 +37,28 @@ namespace Huajing
         private bool preferGpu;
         private int lastDeviceCheck;
         internal bool UsesGpu {get{return surface!=null;}}
+        // 动态模式与静态模式共用同一个穿透窗口。停止时不轮询 GPU，不创建后台渲染线程。
+        private MotionProfile motion;
+        private long lastMotion,nextMotion;
+        private double seconds;
+        internal int AdapterError {get;private set;}
+        internal int MotionError {get;private set;}
+        internal bool MotionLive {get{return Visible&&surface!=null&&surface.Moving;}}
+        internal int Presented {get{return surface==null?0:surface.Presented;}}
+        internal int Dropped {get{return surface==null?0:surface.Dropped;}}
+        internal string AdapterName {get{return surface==null?"":surface.AdapterName;}}
+        internal string ShortName {get{return surface==null?"":surface.ShortName;}}
+        internal string AdapterLuid {get{return surface==null?"":surface.AdapterLuid;}}
+        internal bool Preferred {get{return surface!=null&&surface.Preferred;}}
+        internal void ConfigureMotion(MotionProfile value) {
+            if(motion.Enabled!=value.Enabled||(value.Enabled&&motion.Fast!=value.Fast)){
+                ReleaseLayer();
+                GraphicsError=AdapterError=MotionError=0;
+                seconds=0;
+            }
+            if(motion.Rate!=value.Rate)nextMotion=0;
+            motion=value;
+        }
         internal int GraphicsError {get;private set;}
         // 兼容绘制与显卡表面的窗口属性不同，切换时重建花境自己的窗口，不改动目标应用。
         internal bool PreferGpu {
@@ -53,9 +75,11 @@ namespace Huajing
         public static uint ExcludePid { get; set; }
         // 在视口原生尺寸和约 1600x900 的纹理预算中取较小值，保留纵横比。
         // 兼容模式仍按物理宽高直接上传，任一模式都不裁去窗口中央和右侧。
-        internal static Size TextureSize(int width,int height,bool gpu) {
+        internal static Size TextureSize(int width,int height,bool gpu,bool dynamicPaper=false) {
             if(width<1||height<1)throw new ArgumentOutOfRangeException("width");
-            double scale=gpu?Math.Min(1,Math.Min(1920.0/Math.Max(width,height),Math.Sqrt(1440000.0/width/height))):1;
+            // 动态帧在混合显卡上可能需要跨设备传送，限制每帧像素数，静态保留 2.7 的预算。
+            double area=dynamicPaper?921600.0:1440000.0,edge=dynamicPaper?1600.0:1920.0;
+            double scale=gpu?Math.Min(1,Math.Min(edge/Math.Max(width,height),Math.Sqrt(area/width/height))):1;
             return new Size(Math.Max(1,(int)Math.Round(width*scale)),Math.Max(1,(int)Math.Round(height*scale)));
         }
         // 复用已有限权路径检查，避免每次经过浏览器窗口都枚举该进程的模块。
@@ -75,6 +99,7 @@ namespace Huajing
             if (!enabled)
             {
                 retryAfter = 0;
+                if(surface!=null&&surface.Moving)ReleaseLayer();
                 Hide("已暂停");
                 return;
             }
@@ -109,7 +134,7 @@ namespace Huajing
             // 少量定时检查只用于处理显卡重置。稳定显示时不会提交新的墙纸表面。
             if(surface!=null && unchecked((uint)(Environment.TickCount-lastDeviceCheck))>=4000) {
                 lastDeviceCheck=Environment.TickCount;
-                if(!surface.Available){GraphicsError=unchecked((int)0x887A0005);ReleaseLayer();}
+                if(!surface.Available)FailGraphics(unchecked((int)0x887A0005));
             }
 
             // 始终置顶的宿主无法由普通窗口覆盖，避免为此提升壁纸的层级。
@@ -134,7 +159,7 @@ namespace Huajing
             // 绘制可能花费一段时间，上载前再次核对同一窗口、进程和尺寸。
             if (!hasPixels || resized || imageRevision != revision)
             {
-                var texture=TextureSize(frame.Width,frame.Height,preferGpu&&GraphicsError==0);
+                var texture=TextureSize(frame.Width,frame.Height,preferGpu&&GraphicsError==0,motion.Enabled&&MotionError==0);
                 using (Bitmap bitmap = render(texture.Width,texture.Height))
                 {
                     if (bitmap == null || bitmap.Width != texture.Width || bitmap.Height != texture.Height)
@@ -268,20 +293,52 @@ namespace Huajing
                 && (long)frame.Width * frame.Height <= 33554432L;
         }
 
+        // 设备不可用时按高性能动态、系统动态、静态显卡、兼容绘制依次退回。
+        // 各档最多失败一次，避免设备失效后陷入反复创建设备的循环。
+        private void FailGraphics(int code) {
+            if(code==0)code=-1;
+            if(motion.Enabled&&MotionError==0) {
+                if(motion.Fast&&AdapterError==0)AdapterError=code;
+                else MotionError=code;
+            }else GraphicsError=code;
+            ReleaseLayer();
+        }
+
+        // 调度器按目标时刻单次唤醒。掉帧后跳过错过的时刻，隐藏后恢复不跳到很久以后的相位。
+        internal int Animate() {
+            if(!MotionLive)return 0;
+            long now=Stopwatch.GetTimestamp();
+            int rate=Status=="后台常驻"?Math.Min(8,motion.Frames):motion.Frames;
+            long period=Stopwatch.Frequency/rate;
+            if(now>=nextMotion) {
+                if(lastMotion!=0)seconds+=Math.Min(.25,(now-lastMotion)/(double)Stopwatch.Frequency);
+                lastMotion=now;
+                try {surface.Animate(motion,seconds);}
+                catch(Exception err){FailGraphics(err.HResult);return 0;}
+                nextMotion+=period;
+                if(nextMotion<=now)nextMotion=now+period;
+            }
+            return Math.Max(1,(int)Math.Ceiling((nextMotion-Stopwatch.GetTimestamp())*1000.0/Stopwatch.Frequency));
+        }
+
         // 只在花境自有窗口上使用 DirectComposition。设备或接口不可用时恢复全幅兼容模式。
         private bool Submit(Bitmap bitmap,Frame frame)
         {
             if(preferGpu && GraphicsError==0) {
                 try {
                     EnsureLayer(frame,true);
-                    if(surface==null)surface=new WallpaperSurface(layer);
-                    surface.Paint(bitmap,frame.Width,frame.Height);
+                    bool active=motion.Enabled&&MotionError==0;
+                    if(surface==null)surface=new WallpaperSurface(layer,active&&motion.Fast&&AdapterError==0);
+                    if(active) {
+                        surface.PaintMotion(bitmap,frame.Width,frame.Height,motion,seconds);
+                        lastMotion=Stopwatch.GetTimestamp();
+                        nextMotion=lastMotion+Stopwatch.Frequency/motion.Frames;
+                    }else surface.Paint(bitmap,frame.Width,frame.Height);
                     lastDeviceCheck=Environment.TickCount;
                     return true;
                 } catch(Exception error) {
-                    GraphicsError=error.HResult==0 ? -1 : error.HResult;
-                    ReleaseLayer();
-                    // 下个周期按全尺寸重新创建位图，绝不把较小的 GPU 纹理交给旧版上传函数。
+                    FailGraphics(error.HResult);
+                    // 下个周期按下一种模式重新创建位图，绝不把较小的 GPU 纹理交给旧版上传函数。
                     return false;
                 }
             }
@@ -428,6 +485,7 @@ namespace Huajing
             if (layer != IntPtr.Zero && (Visible || IsWindowVisible(layer)))
                 ShowWindow(layer, SW_HIDE);
             Visible = false;
+            lastMotion=nextMotion=0;
             Status = status;
         }
 

@@ -30,6 +30,16 @@ namespace Huajing
         [DataMember] public int Anchor = 50;
         // 两个启动模式各自保存整窗优化开关。旧配置里的边栏宽度不参与绘制。
         [DataMember] public bool ScrollFirst = true;
+        // 动态模式只作用于普通窗口，不覆盖性能模式的“全幅优化”偏好。旧配置默认沿用原有静态壁纸。
+        [DataMember] public bool Motion = false;
+        [DataMember] public bool FastAdapter = true;
+        [DataMember] public int MotionStyle = 0;
+        [DataMember] public int MotionLevel = 76;
+        [DataMember] public int MotionRate = 15;
+        internal MotionProfile Animation(double aspect,bool dark) {
+            return new MotionProfile{Enabled=Motion,Fast=FastAdapter,Dark=dark,Picture=Index,Style=MotionStyle,
+                Amount=MotionLevel,Rate=MotionRate,Aspect=aspect};
+        }
         // 分层版只画静态壁纸，Blur 仅用于独立的普通叠加配置。
         public static Options NewLayer() {
             return new Options { Index=Art.Landscapes, Strength=94, Focus=78, Blur=0, Dark=true, Anchor=50, Clear=false };
@@ -40,6 +50,7 @@ namespace Huajing
         [OnDeserializing]
         private void SetMissingDefaults(StreamingContext context) {
             TextContrast=1; Anchor=50; Dark=true; ScrollFirst=true;
+            FastAdapter=true;MotionLevel=76;MotionRate=15;
         }
         public int Level {
             get { return Clear ? ClearStrength : Strength; }
@@ -70,7 +81,7 @@ namespace Huajing
                         obj.Blur < 0 || obj.Blur > 24 || obj.Focus < 0 || obj.Focus > 100 ||
                         obj.Index < 0 || obj.Index >= Art.Count) return fallback;
                     if (layered) {
-                        obj.Clear=false;obj.Blur=0;
+                        obj.Clear=false;obj.Blur=0;obj.Motion=false;
                         obj.Focus=Math.Max(60,Math.Min(96,obj.Focus));
                         obj.Anchor=Math.Max(0,Math.Min(100,obj.Anchor));
                     }
@@ -79,6 +90,9 @@ namespace Huajing
                     if (obj.ClearStrength<1 || obj.ClearStrength>100) obj.ClearStrength=100;
                     if (obj.ClearFocus<0 || obj.ClearFocus>100) obj.ClearFocus=0;
                     if (obj.TextContrast<0 || obj.TextContrast>2) obj.TextContrast=1;
+                    if (obj.MotionStyle<0||obj.MotionStyle>3)obj.MotionStyle=0;
+                    if (obj.MotionLevel<1||obj.MotionLevel>100)obj.MotionLevel=76;
+                    if (obj.MotionRate!=15&&obj.MotionRate!=24&&obj.MotionRate!=30)obj.MotionRate=15;
                     return obj;
                 }
             } catch (Exception) { return fallback; }

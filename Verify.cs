@@ -339,7 +339,19 @@ namespace Huajing {
                 // 用独立的满档示例导出设置面板，不访问实际聊天窗口。
                 File.WriteAllText(file,"{\"Strength\":45,\"Focus\":68,\"Enabled\":true,\"Index\":6,\"Blur\":0}");
                 var upgraded=Options.Load(file);
+                var animatedSize=Overlay.TextureSize(2560,1440,true,true);
+                Check(animatedSize.Width==1280&&animatedSize.Height==720,"motion pixel budget");
+                Check(Overlay.TextureSize(2560,1440,false,true).Width==2560,"compatibility renderer still uses physical size");
+                Check(Overlay.TextureSize(540,820,true,true).Height==820,"small split view stays native");
                 Check(upgraded.ScrollFirst,"upgrade to full window");
+                Check(!upgraded.Motion&&upgraded.FastAdapter&&upgraded.MotionRate==15&&upgraded.MotionLevel==76&&upgraded.MotionStyle==0,
+                    "old preferences keep saved picture and default to performance mode");
+                // 非法动效参数只回退相应字段，配置损坏不替换原有壁纸。
+                File.WriteAllText(file,"{\"Strength\":45,\"Focus\":68,\"Enabled\":true,\"Index\":6,\"Blur\":0,\"Motion\":true,\"MotionRate\":200,\"MotionStyle\":42,\"MotionLevel\":-6}");
+                var repaired=Options.Load(file);
+                Check(repaired.Index==6&&repaired.Motion&&repaired.MotionRate==15&&repaired.MotionStyle==0&&repaired.MotionLevel==76,"invalid motion fields");
+                Check(!Options.Load(file,true).Motion,"layer profile cannot enable foreground animation");
+                Check(upgraded.Save(file),"restore legacy migration fixture");
                 upgraded.ScrollFirst=false;
                 Check(upgraded.TextContrast==1,"contrast migration");
                 Check(!upgraded.Clear && upgraded.Level==45 && upgraded.Fade==68,"old mode preserved");
@@ -584,6 +596,9 @@ namespace Huajing {
                     fast.IsChecked=false;fast.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                     fast.IsChecked=true;fast.RaiseEvent(new RoutedEventArgs(CheckBox.ClickEvent));
                     Check(!Options.Load(file).Enabled && Options.Load(file).ScrollFirst,"preserve pause during toggle");
+                    panel.UseMotion(true);
+                    Check(Options.Load(file).Motion&&!Options.Load(file).Enabled,"motion respects pause");
+                    panel.UseMotion(false);
                     panel.Find<Button>("SnowTab").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     var first=(Button)panel.Find<Grid>("Mountains").Children[0];
                     first.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
@@ -617,6 +632,50 @@ namespace Huajing {
                     panel.Find<Button>("GlassNoticeOK").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
                     Check(panel.Find<Grid>("GlassNotice").Visibility==Visibility.Collapsed,"dismissed without scheduling");
                     Check(File.ReadAllText(layerPath)==other,"no change to theme from notice");
+                    // 动态、静态、显卡和场景设置独立保存。面板验证使用离线样例，不创建真实壁纸或设备。
+                    panel.Find<Button>("MotionMode").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    var movie=Options.Load(file);
+                    Check(movie.Motion&&movie.Index==12&&movie.ScrollFirst&&movie.Level==100&&movie.TextContrast==2,"switch preserves look");
+                    Check(panel.Find<Button>("MotionOptions").Visibility==Visibility.Visible&&panel.Find<StackPanel>("ScrollControl").Visibility==Visibility.Collapsed,"motion entry");
+                    Export(panel,@"build\MotionPanel.png");
+                    var picker=panel.Find<Border>("ModePicker");
+                    Check(picker.ActualWidth>=130&&picker.TranslatePoint(new System.Windows.Point(0,0),panel.Find<Button>("ModeLight")).X+picker.ActualWidth<=-1,"mode selector fits");
+                    panel.Find<Button>("MotionOptions").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(panel.Find<Grid>("MotionDialog").Visibility==Visibility.Visible,"settings open");
+                    Export(panel,@"build\MotionOptions.png");
+                    var motionCard=panel.Find<Border>("MotionCard");
+                    Check(motionCard.ActualHeight<=500&&motionCard.TranslatePoint(new System.Windows.Point(0,0),sideImage).X>=sideImage.ActualWidth,
+                        "settings leave the live preview and main buttons clear");
+                    foreach(int effect in new[]{1,2,3,0}){
+                        panel.Find<Button>("Scene"+effect).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                        Check(panel.Find<TextBlock>("MotionScene").Text.Contains(MotionProfile.Label(effect==0?1:effect)),"motion scene "+effect);
+                    }
+                    panel.Find<Button>("GpuDefault").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    panel.Find<Button>("Rate24").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    panel.Find<Slider>("MotionLevel").Value=43;
+                    panel.Find<Button>("Scene2").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    panel.Find<Button>("MotionDone").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    movie=Options.Load(file);
+                    Check(!movie.FastAdapter&&movie.MotionRate==24&&movie.MotionLevel==43&&movie.MotionStyle==2&&movie.Motion,"saved customized motion");
+                    panel.Find<Button>("PerformanceMode").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(!Options.Load(file).Motion&&Options.Load(file).MotionRate==24&&Options.Load(file).ScrollFirst,"toggle retains saved motion");
+                    panel.UseMotion(true);
+                    panel.Find<Button>("MotionOptions").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    panel.Find<Button>("GpuFast").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    panel.Find<Button>("Rate30").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    panel.Find<Button>("BackToStill").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    movie=Options.Load(file);
+                    Check(movie.FastAdapter&&movie.MotionRate==30&&!movie.Motion&&movie.Index==12&&movie.Level==100&&movie.Clear,"one click back");
+                    Check(panel.Find<Grid>("MotionDialog").Visibility==Visibility.Collapsed,"dialog closed on return");
+                    panel.UseMotion(true);
+                    panel.SwitchStudio(true);
+                    Check(panel.Find<Border>("ModePicker").Visibility==Visibility.Collapsed&&panel.Find<Button>("MotionOptions").Visibility==Visibility.Collapsed,"layer retains existing UI");
+                    panel.UseMotion(false);
+                    panel.SwitchStudio(false);
+                    Check(Options.Load(file).Motion&&File.ReadAllText(layerPath)==other,"no cross-profile change");
+                    panel.Find<Button>("Default").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    panel.Find<Button>("Done").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                    Check(!Options.Load(file).Motion&&Options.Load(file).MotionLevel==76,"reset restores performance");
                 }
                 Console.WriteLine("PASS "+count+" checks. Preview exported."); return 0;
             } catch(Exception ex) { Console.WriteLine(ex); return 1; }
